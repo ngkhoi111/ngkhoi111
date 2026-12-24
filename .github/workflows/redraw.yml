@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [scripts/draw.py, .github/workflows/redraw.yml]
+    paths: ["scripts/**", .github/workflows/redraw.yml]
 
 permissions:
   contents: write
@@ -19,19 +19,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The token only raises GitHub's search limit. The script reads public data.
-      - name: Draw the pictures
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/draw.py
-
       # Pinned to the exact commit of v1.0.2, so the code that runs cannot change.
       # body: white, black, asagi, tea, gold or platinum
       - name: Draw the koi
-        if: ${{ !cancelled() }}
         uses: yalongwastaken/git-koi@7305e9b1fadee6f43d3b4fa543a25d4cde79856e
         with:
           body: white
+
+      # Runs after the koi, because the panel contains it. The token only raises
+      # GitHub's search limit. The script reads public data.
+      - name: Draw the panel
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/draw.py
 
       # Runs even if one drawing failed, so the other still updates.
       - name: Commit what changed
@@ -45,5 +46,5 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet --message "Redraw the koi, city and stats"
+          git commit --quiet --message "Redraw the profile"
           git push --quiet

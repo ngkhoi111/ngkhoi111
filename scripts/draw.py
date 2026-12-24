@@ -1,14 +1,8 @@
-"""Draw the profile pictures in assets/, each in a dark and a light version.
-
-  name   the pixel name, which regroups into a koi and back
-  kpmg   the headline project: 100 papers in, one cited brief out
-  log    a git log of real commits, and a pixel icon for each tool
-  city   every building is a week, every lit window is a contribution
-  days   the last year as 3D blocks, one per day
-  stats  streaks, an activity radar and the languages in my own commits
+"""Draw the profile panel in assets/, for wide and narrow screens, in dark and light.
 
 Needs only Python and git. Run it with:  python scripts/draw.py
 """
+import base64
 import collections
 import datetime as dt
 import json
@@ -18,88 +12,95 @@ import random
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import cube
+
 USER = "ngkhoi111"
-ASSETS = Path(__file__).resolve().parent.parent / "assets"
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS, KOI = ROOT / "assets", ROOT / "koi" / "koi.gif"
 
 # ================================================================ edit these
 # "both" shifts between the two while someone watches; "koi" or "cyberpunk" keeps one.
 PALETTE = "both"
+# How my contributions are drawn: "city" is a building per week, "blocks" is a 3D block per day, or "both".
+YEAR = "city"
 NAME = ["KHOI", "NGUYEN"]
-TAGLINE = "Business analytics at UT Arlington. Break Through Tech AI fellow."
-
-# Work still in review, newest first: (commit, what it does, date)
-IN_REVIEW = [
-    ("fab75f4", "keep early stopping settings when Ax saves to JSON", "Dec 24"),
-    ("956c318", "respect uncertainty=False in every Prophet panel", "Dec 24"),
+CARD = [
+    ("khoi@uta", [
+        ("Education", "UT Arlington, Business Analytics"),
+        ("Honors", "President's List"),
+        ("Fellowship", "Break Through Tech AI"),
+        ("Research", "ACM, Online Learning"),
+    ]),
+    ("Highlights", [
+        ("KPMG", "Paid Industry Project"),
+        ("LoanWick", "2nd Place, Goldman Sachs Track"),
+        ("Vision OS", "Winner, Best Use of Notability"),
+        ("Open source", "Prophet and Ax, in review"),
+    ]),
+    ("Connect", [
+        ("LinkedIn", "in/khoi-anh-le-nguyen"),
+        ("Location", "Arlington, TX"),
+        ("Status", "Open to data and AI internships"),
+    ]),
 ]
-# Finished work, newest first. A fourth item is a prize, shown in gold as a git tag.
-DONE = [
-    ("ce22637", "integrate the Research Desk for the KPMG project", "Nov 27"),
-    ("026eb4d", "train an online MNIST baseline for ACM Research", "Nov 9"),
-    ("b58749a", "build the LoanWick backend at HackUTD", "Nov 8", "Goldman Sachs 2nd place"),
-    ("2f116e0", "track hands and objects for Vision OS", "Oct 24", "Notability winner"),
-    ("fd830eb", "store paper embeddings in ChromaDB for KPMG", "Oct 3"),
-    ("0d38e1e", "predict Airbnb Superhosts, AUC 0.82", "Aug 21"),
+BOLD = {"Highlights"}                # the groups whose values stand out
+# The work I want people to see first: badge, name, why it matters, two details, and what it does.
+# The first one gets the gold frame. The pictures are drawn in draw_kpmg, draw_loanwick and draw_vision.
+PROUDEST = [
+    ("briefcase", "KPMG AI Research Agent", "Paid industry project", "AI Research Intelligence Developer",
+     "Break Through Tech AI Studio, since Aug 2026", ["An AI agent that reads research papers and", "turns them into cited business advice."]),
+    ("medal", "LoanWick", "2nd Place", "Goldman Sachs Track", "HackUTD 2026", ["Catches one machine", "pledged on two loans."]),
+    ("trophy", "Vision OS", "Winner", "Best Use of Notability", "Cal Hacks 13.0", ["Guides a blind user's hand", "to the object they need."]),
 ]
-TOOLS = ["Python", "SQL", "Power BI", "pandas", "NumPy", "scikit-learn", "matplotlib", "Jupyter", "DuckDB", "Git",
-         "PyTorch", "OpenCV", "MediaPipe", "YOLO", "Hugging Face", "Gemini", "ChromaDB", "Azure", "TypeScript", "React"]
-TOOLS_PER_ROW = 10
+# Any name in ICONS below works here.
+TOOLS = ["Python", "SQL", "Power BI", "pandas", "NumPy", "scikit-learn", "matplotlib", "Jupyter",
+         "PyTorch", "OpenCV", "YOLO", "Gemini", "ChromaDB", "Azure", "TypeScript", "Git"]
 PALE = {"pandas", "DuckDB", "Hugging Face", "TypeScript"}      # icons whose white stays pale in light mode
 # File types that count as code in the language chart. Data, images and docs are left out.
 LANGUAGES = {".py": "Python", ".ipynb": "Jupyter", ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript",
              ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript", ".css": "CSS", ".html": "HTML",
              ".sql": "SQL", ".swift": "Swift", ".ps1": "PowerShell", ".sh": "Shell", ".r": "R", ".java": "Java"}
-# Headline project. Scores are (label, points), out of SCORE_MAX.
-KPMG_TITLE = "KPMG AI Studio: AI Research Intelligence"
-KPMG_LINE = "100 research papers in, one cited brief out. Each finding links back to its source."
-SCORES, SCORE_MAX = [("First version", 17.5), ("Released version", 25)], 38
 # ===========================================================================
 
 PALETTES = {
     "koi": {
         "dark": dict(
-            red="#EE4B34", name=["#EE4B34"], gold="#F2B84B", white="#F5EFEA", panda="#F5EFEA", mid="#8F6A66", fin="#BDB1AD",
-            text="#E9E4E1", soft="#9A9092", line="#EE4B34", hollow="#0D1117",
-            sky="#120C10", rings=["#1B0F13", "#291216", "#3D1518", "#5E1B1B"], sun="#EE4B34",
-            far="#241519", wall=["#211A1F", "#261E23", "#1D171B"], pane="#3A2F35", lit=["#FFE7C4"], bars="#EE4B34",
-            leaf=["#8C2A22", "#A8352A", "#6F211D"], trunk="#3A2226",
-            street="#0B080A", kerb="#4A2A2B", plan="#F5EFEA", crane="#0B080A",
-            heat=["#7A2A22", "#B53A2A", "#EE4B34", "#FFA48F"], empty="#24171B"),
+            red="#EE4B34", label="#FF6B54", name=["#EE4B34"], gold="#F2B84B", white="#F5EFEA", panda="#F5EFEA", mid="#8F6A66",
+            text="#F1ECE9", soft="#A79C9E", sky="#100C10", rim="#3A2226", empty="#24171B",
+            heat=["#7A2A22", "#B53A2A", "#EE4B34", "#FFA48F"],
+            far="#241519", ring="#3D1518", sun="#EE4B34", bars="#EE4B34",
+            wall=["#211A1F", "#261E23", "#1D171B"], pane="#3A2F35", lit=["#FFE7C4"],
+            leaf=["#8C2A22", "#A8352A", "#6F211D"], trunk="#3A2226", street="#0B080A", kerb="#4A2A2B"),
         "light": dict(
-            red="#D93A24", name=["#D93A24"], gold="#9A5F00", white="#2B2326", panda="#F6DAD4", mid="#C08A83", fin="#A3989A",
-            text="#2B2326", soft="#6F6568", line="#D93A24", hollow="#FFFFFF",
-            sky="#FFF6F4", rings=["#FFECE8", "#FFDDD6", "#FFC8BD", "#FBA899"], sun="#E2442E",
-            far="#F6DAD4", wall=["#2F272B", "#372E32", "#292226"], pane="#51464B", lit=["#FFDDA6"], bars="#E2442E",
-            leaf=["#D9503D", "#E87563", "#C23F2E"], trunk="#6B4A46",
-            street="#2B2326", kerb="#5A4A4E", plan="#2B2326", crane="#2B2326",
-            heat=["#E88E7C", "#D65F49", "#B33220", "#74190D"], empty="#F7E3DE"),
+            red="#D93A24", label="#BE3420", name=["#D93A24"], gold="#9A5F00", white="#2B2326", panda="#F6DAD4", mid="#C08A83",
+            text="#2B2326", soft="#6F6568", sky="#FFFBFA", rim="#EFD6D0", empty="#F7E3DE",
+            heat=["#E88E7C", "#D65F49", "#B33220", "#74190D"],
+            far="#F6DFDA", ring="#FFDDD6", sun="#E2442E", bars="#E2442E",
+            wall=["#2F272B", "#372E32", "#292226"], pane="#51464B", lit=["#FFDDA6"],
+            leaf=["#D9503D", "#E87563", "#C23F2E"], trunk="#6B4A46", street="#2B2326", kerb="#5A4A4E"),
     },
     "cyberpunk": {
         "dark": dict(
-            red="#FF2E88", name=["#FF2E88", "#1FE5F2"], gold="#FCEE0A", white="#1FE5F2", panda="#D9FBFF",
-            mid="#7C5CFF", fin="#7C5CFF",
-            text="#EDEBFF", soft="#9A94C7", line="#FF2E88", hollow="#0D1117",
-            sky="#0B0620", rings=["#160B38", "#2A1058", "#4B1473", "#831A86"], sun="#FF2E88", bars="#831A86",
-            far="#1D1146", wall=["#100A2E", "#140C38", "#0D0828"], pane="#2B1F5C", lit=["#1FE5F2", "#FCEE0A", "#FF7AB8"],
-            leaf=["#0E8FA3", "#6A35D9", "#0B6F86"], trunk="#2B1F5C",
-            street="#060314", kerb="#1FE5F2", plan="#1FE5F2", crane="#060314",
-            heat=["#0E5C70", "#0F8FA3", "#1FE5F2", "#D6FCFF"], empty="#1A1140"),
+            red="#FF2E88", label="#1FE5F2", name=["#FF2E88", "#1FE5F2"], gold="#FCEE0A", white="#1FE5F2", panda="#D9FBFF", mid="#7C5CFF",
+            text="#EFEDFF", soft="#A59FD0", sky="#0B0620", rim="#33237A", empty="#1A1140",
+            heat=["#0E5C70", "#0F8FA3", "#1FE5F2", "#D6FCFF"],
+            far="#1D1146", ring="#2A1058", sun="#FF2E88", bars="#831A86",
+            wall=["#100A2E", "#140C38", "#0D0828"], pane="#2B1F5C", lit=["#1FE5F2", "#FCEE0A", "#FF7AB8"],
+            leaf=["#0E8FA3", "#6A35D9", "#0B6F86"], trunk="#2B1F5C", street="#060314", kerb="#1FE5F2"),
         "light": dict(
-            red="#E0106A", name=["#E0106A", "#0089A3"], gold="#C74A00", white="#0089A3", panda="#C9EEF5",
-            mid="#8B6CF0", fin="#8B6CF0",
-            text="#1E1246", soft="#665C93", line="#E0106A", hollow="#FFFFFF",
-            sky="#F6F1FF", rings=["#EBDFFF", "#DDC8FF", "#CFA9FA", "#D98AE6"], sun="#FF2E88", bars="#D98AE6",
-            far="#E0D3FA", wall=["#1E1246", "#251755", "#1A0F3D"], pane="#3D2D78", lit=["#4DEBF5", "#FCEE0A", "#FF9CCB"],
-            leaf=["#12A5BA", "#8B6CF0", "#0D8CA0"], trunk="#4A3A85",
-            street="#1E1246", kerb="#0FB5C9", plan="#1E1246", crane="#1E1246",
-            heat=["#58B4C4", "#2495A8", "#006F85", "#00414F"], empty="#E6DBFB"),
+            red="#E0106A", label="#00758C", name=["#E0106A", "#0089A3"], gold="#B54300", white="#0089A3", panda="#C9EEF5", mid="#8B6CF0",
+            text="#1E1246", soft="#665C93", sky="#FBF9FF", rim="#DCCEFA", empty="#E6DBFB",
+            heat=["#58B4C4", "#2495A8", "#006F85", "#00414F"],
+            far="#E6DBFB", ring="#E6D6FF", sun="#FF2E88", bars="#D98AE6",
+            wall=["#1E1246", "#251755", "#1A0F3D"], pane="#3D2D78", lit=["#4DEBF5", "#FCEE0A", "#FF9CCB"],
+            leaf=["#12A5BA", "#8B6CF0", "#0D8CA0"], trunk="#4A3A85", street="#1E1246", kerb="#0FB5C9"),
     },
 }
-LOOP = 16        # seconds for the name to become a koi and return
 
 
 def theme(mode):
@@ -119,10 +120,9 @@ def theme(mode):
             pairs.append((f"--{key}", a, b))
     koi = "".join(f"{v}:{a};" for v, a, _ in pairs)
     neon = "".join(f"{v}:{b};" for v, _, b in pairs)
-    # The change happens as the name turns into the koi, so everything moves together.
     names["css"] = (
         "".join(f"@property {v}{{syntax:'&lt;color&gt;';inherits:true;initial-value:{a}}}" for v, a, _ in pairs)
-        + f"svg{{{koi}animation:palette {LOOP*2}s linear 3s infinite}}"
+        + f"svg{{{koi}animation:palette 32s linear 3s infinite}}"
         + f"@keyframes palette{{0%,22%,78%,100%{{{koi}}}28%,72%{{{neon}}}}}")
     return names
 
@@ -427,6 +427,67 @@ ICONS = {
 }
 
 
+ART = {
+    "briefcase": """
+        ....gggg....
+        ....g..g....
+        gggggggggggg
+        gggggggggggg
+        ggggg..ggggg
+        ............
+        ggggg..ggggg
+        gggggggggggg
+        gggggggggggg
+        gggggggggggg""",
+    "medal": """
+        rrr......rrr
+        .rrr....rrr.
+        ..rrr..rrr..
+        ...gggggg...
+        ..gg...ggg..
+        ..gggg.ggg..
+        ..gg...ggg..
+        ..gg.ggggg..
+        ..gg...ggg..
+        ...gggggg...""",
+    "trophy": """
+        ..gggggggg..
+        gggggggggggg
+        g.gggggggg.g
+        g.gggggggg.g
+        .gggggggggg.
+        ...gggggg...
+        .....gg.....
+        .....gg.....
+        ...gggggg...
+        ..gggggggg..""",
+    "truck": """
+        .........rrrr...
+        dddddddd.rrrrr..
+        dddddddd.rwwrrr.
+        dddddddd.rwwwrr.
+        dddddddd.rrrrrrr
+        dddddddd.rrrrrrr
+        rrrrrrrrrrrrrrrr
+        .www......www...
+        wwwww....wwwww..
+        wwwww....wwwww..
+        .www......www...""",
+    "mug": """
+        ..w..w.....
+        .w..w......
+        ..w..w.....
+        ...........
+        rrrrrrrr...
+        rrrrrrrrrr.
+        rrrrrrrr.rr
+        rrrrrrrr.rr
+        rrrrrrrrrr.
+        rrrrrrrr...
+        .rrrrrr....""",
+}
+
+
 def n(value):
     return f"{value:.1f}".rstrip("0").rstrip(".")
 
@@ -435,195 +496,15 @@ def rect(x, y, w, h, fill, extra=""):
     return f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="{fill}"{extra}/>'
 
 
-def text(x, y, words, size, fill, extra="", font=MONO):
+def text(x, y, words, fill, size=15, extra="", font=SANS):
     words = words.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return f'<text x="{n(x)}" y="{n(y)}" font-size="{size}" fill="{fill}" {font}{extra}>{words}</text>'
 
 
-def svg(w, h, body, style=""):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
-            f'<style>text{{font-variant-ligatures:none}}{style}@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}</style>{body}</svg>')
+END, MIDDLE, STRONG = ' text-anchor="end"', ' text-anchor="middle"', ' font-weight="600"'
 
 
-# --------------------------------------------------------------------- name
-NAME_W, NAME_H, PITCH = 920, 400, 20
-
-
-def name_pixels(t):
-    out = []
-    for row, word in enumerate(NAME):
-        x = 8
-        for letter in word:
-            glyph = GLYPHS[letter].split()
-            for r, bits in enumerate(glyph):
-                out += [(x + c * PITCH, 6 + row * 9 * PITCH + r * PITCH, t["name"][row % len(t["name"])])
-                        for c, bit in enumerate(bits) if bit == "1"]
-            x += (len(glyph[0]) + 1) * PITCH
-    return out
-
-
-def koi_pixels(t):
-    """A koi seen from above, facing left, on a finer grid than the letters."""
-    cell, cols, rows, mid = 14, 64, 24, 11.5
-    spine = lambda x: mid + 2.0 * math.sin(x / 52 * 5.4 + .5)
-    # Side fins as tilted ellipses: x, distance from spine, length, width, tilt.
-    fins = [(21.5, 7.2, 5.1, 2.1, .85), (35, 4.6, 3.4, 1.3, .6)]
-
-    def colour(col, row):
-        x, off = col - 3, row - spine(col - 3)
-        side = abs(off)
-        if x < 0:
-            return None
-        if x <= 15:
-            half = 4.7 * math.sqrt(max(0, 1 - ((15 - x) / 16) ** 2))
-        else:
-            half = 1.1 + 3.6 * math.cos(min(1, (x - 15) / 29) * math.pi / 2) ** .9
-        if x <= 44 and side <= half:
-            if x in (6, 7) and 2 < side < 3.1:
-                return t["hollow"]                                  # eyes
-            red = (x - 11.5) ** 2 / 12 + off ** 2 / 5 < 1            # crown
-            red |= (x - 20) ** 2 / 26 + (off + 1.6) ** 2 / 13 < 1    # shoulder
-            red |= (x - 31.5) ** 2 / 17 + (off - 1.2) ** 2 / 8 < 1   # back
-            red |= (x - 40) ** 2 / 7 + off ** 2 / 8 < 1              # tail base
-            return t["red"] if red else t["white"]
-        if x > 43:                                                  # tail fan
-            reach = x - 43
-            outer, fork = 1 + reach * .52 + .035 * reach ** 2, (reach - 7) * .95
-            return t["fin"] if reach <= 15 and fork < side <= outer and side < 8.4 else None
-        for fx, fy, long, thin, tilt in fins:
-            dx, dy = x - fx, side - fy
-            along, across = dx * math.cos(tilt) + dy * math.sin(tilt), dy * math.cos(tilt) - dx * math.sin(tilt)
-            if (along / long) ** 2 + (across / thin) ** 2 <= 1:
-                return t["fin"]
-        return None
-
-    return [(8 + c * cell, r * cell, ink) for c in range(cols) for r in range(rows) if (ink := colour(c, r))]
-
-
-def draw_name(t):
-    rng = random.Random(5)
-    shows = [name_pixels(t), koi_pixels(t)]
-    total = max(map(len, shows))
-    slots = []
-    for show in shows:
-        order = sorted(range(len(show)), key=lambda i: (show[i][0], show[i][1]))
-        full = [show[i] + (1,) for i in order]
-        # Extra pixels tuck in behind one that is already on screen.
-        extra = [rng.choice(full)[:3] + (0,) for _ in range(total - len(full))]
-        slots.append(sorted(full + extra, key=lambda p: (p[0], p[1])))
-    body = []
-    for a, b in zip(*slots):
-        sx, sy = 8 + rng.randrange(36) * PITCH, 6 + rng.randrange(16) * PITCH
-        late = a[0] / NAME_W * 1.1 + rng.uniform(0, .5)
-        body.append(
-            f'<rect width="18" height="18" style="--x:{a[0]}px;--y:{a[1]}px;--c:{a[2]};--o:{a[3]};'
-            f'--X:{b[0]}px;--Y:{b[1]}px;--C:{b[2]};--O:{b[3]};--sx:{sx}px;--sy:{sy}px;'
-            f'animation-delay:{late:.2f}s,{3+late*.6:.2f}s"/>')
-    style = """
-rect{fill:var(--c);opacity:var(--o);transform:translate(var(--x),var(--y)) scale(1);
-animation:gather 1.7s steps(9) both,swim LOOPs cubic-bezier(.6,0,.25,1) infinite}
-@keyframes gather{from{transform:translate(var(--sx),var(--sy)) scale(1);opacity:.55}}
-@keyframes swim{0%,44%,100%{transform:translate(var(--x),var(--y)) scale(1);fill:var(--c);opacity:var(--o)}
-56%,88%{transform:translate(var(--X),var(--Y)) scale(.72);fill:var(--C);opacity:var(--O)}}
-"""
-    tag = text(8, 376, TAGLINE, 26, t["text"], font=SANS)
-    return svg(NAME_W, NAME_H, "".join(body) + tag, t["css"] + style.replace("LOOP", str(LOOP)))
-
-
-# --------------------------------------------------------------------- kpmg
-def draw_kpmg(t):
-    w, h, edge = 1200, 330, 36
-    out = [rect(0, 0, w, h, t["sky"], ' rx="10"'),
-           text(edge, 56, KPMG_TITLE, 30, t["text"], ' font-weight="600"', SANS),
-           text(edge, 90, KPMG_LINE, 20, t["text"], font=SANS)]
-
-    # One hundred papers. The gold ones are the sources behind the brief.
-    sheet = lambda x, y: f"M{x} {y}h9l5 5v13h-14z"
-    cited = [(5, 3), (13, 1), (18, 4), (16, 2)]
-    spot = lambda c, r: (edge + c * 20, 134 + r * 31)
-    plain = "".join(sheet(*spot(c, r)) for r in range(5) for c in range(20) if (c, r) not in cited)
-    out.append(f'<path d="{plain}" fill="{t["mid"]}" opacity=".6"/>')
-
-    # The brief: each finding carries a gold citation, joined to its paper.
-    bx, by, bw, bh = 560, 126, 220, 170
-    lines = []
-    for i, (c, r) in enumerate(sorted(cited, key=lambda s: s[1])):
-        x, y = spot(c, r)
-        fy = by + 30 + i * 36
-        lines.append(f'<path class="cite" d="M{x+16} {y+9}C{x+80} {y+9} {bx-70} {fy+6} {bx-3} {fy+6}"/>')
-        out.append(f'<path d="{sheet(x, y)}" fill="{t["gold"]}"/>')
-    out.append(f'<g fill="none" stroke="{t["gold"]}" stroke-width="2" stroke-dasharray="6 5">{"".join(lines)}</g>')
-    out.append(f'<path d="M{bx} {by}h{bw-26}l26 26v{bh-26}h-{bw}z" fill="{t["hollow"]}" stroke="{t["text"]}" stroke-width="3"/>')
-    for i, long in enumerate((130, 112, 140, 96)):
-        fy = by + 30 + i * 36
-        out += [rect(bx + 18, fy, 12, 12, t["gold"]), rect(bx + 42, fy, long, 5, t["text"]),
-                rect(bx + 42, fy + 10, long * .66, 5, t["soft"])]
-
-    # The scores, one square per point.
-    sx, cell = 860, 16
-    for i, (label, points) in enumerate(SCORES):
-        y, fill = 144 + i * 84, t["red"] if i == len(SCORES) - 1 else t["mid"]
-        out.append(text(sx, y, label, 19, t["text"], font=SANS))
-        out.append(text(w - edge, y, f"{n(points)} of {SCORE_MAX}", 19, t["text"], ' text-anchor="end" font-weight="600"', SANS))
-        for k in range(SCORE_MAX):
-            x, sy = sx + (k % 19) * cell, y + 14 + (k // 19) * cell
-            out.append(rect(x, sy, 13, 13, t["far"]))
-            if points > k:
-                out.append(rect(x, sy, 13 * min(1, points - k), 13, fill))
-    out.append(text(sx, 306, "Answer completeness on the same 8 questions", 15, t["soft"], font=SANS))
-    return svg(w, h, "".join(out), t["css"] + ".cite{animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}")
-
-
-# ---------------------------------------------------------------------- log
-def draw_log(t):
-    w, main, side, step = 1200, 22, 58, 46
-    out = [text(8, 30, "$ git log --graph", 21, t["soft"])]
-    rows = [(c, True) for c in IN_REVIEW] + [(c, False) for c in DONE]
-    y_of = lambda i: 78 + i * step
-    first_done, last = y_of(len(IN_REVIEW)), y_of(len(rows) - 1)
-    out.append(f'<path d="M{main} {first_done}V{last}" stroke="{t["line"]}" stroke-width="4"/>')
-    if IN_REVIEW:
-        low = y_of(len(IN_REVIEW) - 1)
-        out.append(f'<path d="M{side} {y_of(0)}V{low}C{side} {low+30} {main} {first_done-30} {main} {first_done}" '
-                   f'stroke="{t["mid"]}" stroke-width="4" fill="none"/>')
-    for i, ((sha, message, date, *prize), open_) in enumerate(rows):
-        y, x = y_of(i), side if open_ else main
-        ink = t["mid"] if open_ else t["gold"] if prize else t["line"]
-        out.append(rect(x - 8, y - 8, 16, 16, t["hollow"] if open_ else ink, f' stroke="{ink}" stroke-width="4"'))
-        ref = ""
-        if i == len(IN_REVIEW):
-            ref = f'<tspan fill="{t["red"]}">(HEAD -&gt; main) </tspan>'
-        elif prize:
-            ref = f'<tspan fill="{t["gold"]}">(tag: {prize[0]}) </tspan>'
-        elif open_:
-            ref = f'<tspan fill="{t["soft"]}">(in review) </tspan>'
-        safe = message.replace("&", "&amp;")
-        out.append(f'<text x="92" y="{y+7}" font-size="21" fill="{t["text"]}" {MONO}>'
-                   f'<tspan fill="{t["soft"]}">{sha}</tspan> <tspan dx="8">{ref}</tspan>{safe}</text>')
-        out.append(text(w - 8, y + 7, date, 21, t["soft"], ' text-anchor="end"'))
-
-    top = last + 78
-    out.append(text(8, top, "$ ls tools", 21, t["soft"]))
-    colours = {"r": t["red"], "w": t["white"], "d": t["mid"]}
-    gap, tile, tall, cell = (w - 16) / TOOLS_PER_ROW, 88, 142, 5
-    for i, tool in enumerate(TOOLS):
-        mid, y = 8 + gap * (i % TOOLS_PER_ROW + .5), top + 24 + i // TOOLS_PER_ROW * tall
-        out.append(rect(mid - tile / 2, y, tile, tile, t["sky"], f' rx="14" stroke="{t["far"]}" stroke-width="2"'))
-        x0, y0 = mid - 6 * cell, y + tile / 2 - 6 * cell
-        for ink, fill in colours.items():
-            fill = t["panda"] if ink == "w" and tool in PALE else fill
-            d = "".join(f"M{n(x0+c*cell)} {n(y0+r*cell)}h{cell}v{cell}h-{cell}z"
-                        for r, line in enumerate(ICONS[tool].split()) for c, ch in enumerate(line) if ch == ink)
-            out.append(f'<path d="{d}" fill="{fill}" shape-rendering="crispEdges"/>')
-        out.append(text(mid, y + tile + 25, tool, 18, t["text"], ' text-anchor="middle"', SANS))
-    return svg(w, top + 24 + math.ceil(len(TOOLS) / TOOLS_PER_ROW) * tall, "".join(out), t["css"])
-
-
-# --------------------------------------------------------------------- city
-W, GROUND, STREET, EDGE = 1200, 440, 46, 36
-FORECAST_WEEKS, MAX_ROWS, FLOOR = 4, 19, 13
-
-
+# ------------------------------------------------------------ data from GitHub
 def fetch_days():
     """Return {date: contributions} for the last year, from the public page."""
     req = urllib.request.Request(f"https://github.com/users/{USER}/contributions",
@@ -632,7 +513,7 @@ def fetch_days():
     cells = re.findall(r'data-date="([\d-]+)" id="([^"]+)"', page)
     tips = dict(re.findall(r'<tool-tip[^>]*for="([^"]+)"[^>]*>([^<]*)<', page))
     if len(cells) < 300 or len(tips) < 300:
-        raise SystemExit("The contribution page changed shape; keeping the old pictures.")
+        raise SystemExit("The contribution page changed shape; keeping the old picture.")
     days = {}
     for date, cell in cells:
         count = re.match(r"([\d,]+) contribution", tips.get(cell, ""))
@@ -640,14 +521,216 @@ def fetch_days():
     return days
 
 
+def search(kind, query, page=1):
+    head = {"User-Agent": "profile-city"}
+    if os.environ.get("GITHUB_TOKEN"):
+        head["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    url = f"https://api.github.com/search/{kind}?q={query}&per_page=100&page={page}"
+    found = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30))
+    if found["incomplete_results"]:
+        raise SystemExit("GitHub search timed out; keeping the old picture.")
+    return found
+
+
+def files_changed(job):
+    """Every file touched by these commits. Fetches history only, never file contents."""
+    repo, commits = job
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        for attempt in range(3):                          # one dropped connection should not cost the whole picture
+            folder = f"{temp}/{attempt}"
+            if not subprocess.run(["git", "clone", "--quiet", "--bare", "--filter=blob:none", f"https://github.com/{repo}.git", folder],
+                                  timeout=120, env=env).returncode:
+                break
+            time.sleep(5)
+        listed = subprocess.run(["git", "-C", folder, "diff-tree", "--stdin", "--root", "-r", "--no-renames", "--name-only", "--no-commit-id"],
+                                input="\n".join(commits) + "\n", check=True, timeout=60, env=env, capture_output=True, text=True, encoding="utf-8")
+    return listed.stdout.splitlines()
+
+
+def fetch_work():
+    """Public activity from GitHub search, and the languages of the files in my own commits."""
+    commits, page = [], 1
+    while True:
+        found = search("commits", f"author:{USER}", page)
+        commits += found["items"]
+        if len(commits) >= min(found["total_count"], 1000) or not found["items"]:       # search stops at 1000
+            break
+        page += 1
+    repos = collections.defaultdict(list)
+    for commit in commits:
+        repos[commit["repository"]["full_name"]].append(commit["sha"])
+    with ThreadPoolExecutor(5) as pool:
+        names = [name for listed in pool.map(files_changed, repos.items()) for name in listed]
+    count = lambda query: search("issues", query)["total_count"]
+    return {
+        "radar": [("Commits", found["total_count"]), ("Pull requests", count(f"author:{USER}+type:pr")),
+                  ("Reviews", count(f"reviewed-by:{USER}+-author:{USER}+type:pr")),
+                  ("Issues", count(f"author:{USER}+type:issue")), ("Repos", len(repos))],
+        "languages": collections.Counter(LANGUAGES[end] for name in names if (end := Path(name).suffix.lower()) in LANGUAGES),
+    }
+
+
+# ------------------------------------------------- blocks: each draws at x, y, w
+def draw_name(t, x, y, w):
+    """The pixel name, whose pixels gather when the page opens, with git-koi swimming over it."""
+    rng, step = random.Random(5), w / 35                       # NGUYEN is 35 pixels wide
+    out = []
+    for row, word in enumerate(NAME):
+        left = x
+        for letter in word:
+            glyph = GLYPHS[letter].split()
+            for r, bits in enumerate(glyph):
+                out += [rect(left + c * step, y + (row * 9 + r) * step, step * .88, step * .88, t["name"][row % len(t["name"])],
+                             f' class="p" style="--x:{rng.randint(-90, 90)}px;--y:{rng.randint(-70, 70)}px"')
+                        for c, bit in enumerate(bits) if bit == "1"]
+            left += (len(glyph[0]) + 1) * step
+    return "".join(out)
+
+
+def draw_koi(x, y, w):
+    if not KOI.exists():
+        return ""
+    data = base64.b64encode(KOI.read_bytes()).decode()
+    return f'<image x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(w)}" href="data:image/gif;base64,{data}"/>'
+
+
+def draw_card(t, x, y, w):
+    """Label, dotted line, value. The words sit on a stroke of the background color, which hides the dots behind them."""
+    line, gap, out = 24, 20, []
+    hide = f' style="paint-order:stroke;stroke:{t["sky"]};stroke-width:10px"'
+    for title, rows in CARD:
+        out.append(f'<path d="M{n(x)} {n(y-5)}H{n(x+w)}" stroke="{t["rim"]}"/>' + text(x, y, title, t["text"], 14, STRONG + hide, MONO))
+        for label, value in rows:
+            y += line
+            out.append(f'<path d="M{n(x)} {n(y-3)}H{n(x+w)}" stroke="{t["mid"]}" stroke-width="1.4" stroke-dasharray="1.4 6" opacity=".7"/>')
+            out.append(text(x, y, label, t["label"], 14, hide, MONO))
+            out.append(text(x + w, y, value, t["text"], 14, END + (STRONG if title in BOLD else "") + hide, MONO))
+        y += line + gap
+    return "".join(out)
+
+
+def pixels(t, art, x, y, cell, pale=False):
+    """Pixel art, one path for each ink."""
+    out = []
+    for ink, fill in (("r", t["red"]), ("w", t["panda"] if pale else t["white"]), ("d", t["mid"]), ("g", t["gold"])):
+        d = "".join(f"M{n(x+c*cell)} {n(y+r*cell)}h{cell}v{cell}h-{cell}z"
+                    for r, line in enumerate(art.split()) for c, ch in enumerate(line) if ch == ink)
+        if d:
+            out.append(f'<path d="{d}" fill="{fill}" shape-rendering="crispEdges"/>')
+    return "".join(out)
+
+
+def draw_tools(t, x, y, w, across):
+    slot, out = w / across, []
+    for i, tool in enumerate(TOOLS):
+        mid, top = x + slot * (i % across + .5), y + i // across * 100
+        out.append(pixels(t, ICONS[tool], mid - 24, top, 4, tool in PALE) + text(mid, top + 72, tool, t["text"], 14, MIDDLE))
+    return "".join(out)
+
+
+def link(t, path):
+    """The gold dashes that flow through all three project pictures."""
+    return f'<path class="flow" d="{path}" fill="none" stroke="{t["gold"]}" stroke-width="1.6" stroke-dasharray="5 4"/>'
+
+
+def page(t, x, y, w, h, marked):
+    """A sheet with a folded corner. The marked line gets a gold square."""
+    rows = int((h - 16) / 24)
+    out = [f'<path d="M{x} {y}h{w-12}l12 12v{h-12}h-{w}z" fill="none" stroke="{t["text"]}" stroke-width="2" stroke-linejoin="round"/>']
+    for i in range(rows):
+        top = y + 14 + i * 24
+        out.append(rect(x + 9, top, 8, 8, t["gold"] if i in marked else t["mid"]) + rect(x + 23, top, (w - 34) * (1, .8, .9, .7)[i % 4], 3, t["text"])
+                   + rect(x + 23, top + 6, (w - 34) * .6, 3, t["mid"]))
+    return "".join(out)
+
+
+def draw_kpmg(t):
+    """Many papers in, one brief out, and each finding tied to its paper. 310 by 120."""
+    sheet = lambda c, r: f"M{c*15} {4+r*23}h7l4 4v11h-11z"
+    cited = [(7, 0), (4, 1), (9, 2), (2, 3)]
+    plain = "".join(sheet(c, r) for r in range(5) for c in range(11) if (c, r) not in cited)
+    lines = "".join(f"M{c*15+13} {4+r*23+8}C{c*15+60} {4+r*23+8} 160 {18+i*24+4} 197 {18+i*24+4}" for i, (c, r) in enumerate(cited))
+    return (f'<path d="{plain}" fill="{t["mid"]}" opacity=".6"/><path d="{"".join(sheet(*at) for at in cited)}" fill="{t["gold"]}"/>'
+            + link(t, lines) + page(t, 200, 4, 108, 112, range(4)))
+
+
+def draw_loanwick(t):
+    """Two loans that both point at the same truck. 196 by 120."""
+    return (link(t, "M62 30C92 30 84 62 108 62M62 90C92 90 84 66 108 66") + page(t, 2, 4, 56, 48, [0]) + page(t, 2, 68, 56, 48, [0])
+            + pixels(t, ART["truck"], 114, 38, 5))
+
+
+def draw_vision(t):
+    """A tracked hand, guided to the mug the camera has found. 196 by 120."""
+    corners = "M112 24v-12h12M184 12h12v12M196 80v12h-12M124 92h-12v-12"
+    return (link(t, "M52 66C70 34 86 44 106 52") + pixels(t, ICONS["MediaPipe"], 0, 58, 5) + pixels(t, ART["mug"], 128, 26, 5)
+            + f'<path d="{corners}" fill="none" stroke="{t["gold"]}" stroke-width="3"/>')
+
+
+def draw_words(t, x, y, project, big=False):
+    """The badge sits beside the name and the reason it matters, so the win reads first. 140 tall."""
+    badge, name, why, role, where, lines = project
+    return (pixels(t, ART[badge], x, y + 4, 3.4) + text(x + 52, y + 17, name, t["text"], 20 if big else 17, STRONG)
+            + text(x + 52, y + 38, why, t["gold"], 17 if big else 16, STRONG) + text(x, y + 68, role, t["text"], 14, STRONG)
+            + text(x, y + 88, where, t["soft"], 14) + "".join(text(x, y + 114 + i * 20, line, t["text"], 14) for i, line in enumerate(lines)))
+
+
+def draw_proudest(t, x, y, w, narrow):
+    """KPMG in a gold frame, then the two wins side by side."""
+    picture = lambda draw, x, y, scale: f'<g transform="translate({n(x)} {n(y)}) scale({scale})">{draw(t)}</g>'
+    kpmg, *wins = PROUDEST
+    tall, half = (328, 204) if narrow else (188, 385)
+    out = [f'<rect x="{x}" y="{y}" width="{w}" height="{tall}" rx="10" fill="{t["gold"]}" fill-opacity=".05" stroke="{t["gold"]}" stroke-width="2"/>']
+    out += ([picture(draw_kpmg, x + 17, y + 18, 1.12), draw_words(t, x + 17, y + 170, kpmg, True)] if narrow else
+            [picture(draw_kpmg, x + 24, y + 25, 1.15), draw_words(t, x + 408, y + 24, kpmg, True)])
+    for i, (draw, project) in enumerate(zip((draw_loanwick, draw_vision), wins)):
+        left, top = x + i * half, y + tall + 30
+        out += ([picture(draw, left, top, .9), draw_words(t, left, top + 124, project)] if narrow else
+                [picture(draw, left, top + 16, .86), draw_words(t, left + 188, top, project)])
+    return "".join(out)
+
+
+def draw_languages(t, x, y, w, counts):
+    total, ranked = max(1, sum(counts.values())), counts.most_common()
+    rows = ranked[:4] + ([("Other", sum(c for _, c in ranked[4:]))] if len(ranked) > 4 else [])
+    out, left, long = [], x + 96, w - 96 - 52
+    for i, (name, count) in enumerate(rows):
+        base, share = y + i * 36, count / total
+        out += [text(x, base, name, t["text"]), rect(left, base - 10, long, 10, t["empty"]), rect(left, base - 10, long * share, 10, t["red"]),
+                text(x + w, base, "<1%" if share < .005 else f"{share:.0%}", t["text"], 15, END)]
+    return "".join(out)
+
+
+def draw_radar(t, cx, cy, size, counts):
+    """Rings at 1, 10, 100 and 1000, so one issue and a hundred commits fit on the same chart."""
+    top = max(3, math.ceil(math.log10(max(1, max(v for _, v in counts)))))
+    reach = lambda v: size * (1 + math.log10(v)) / (top + 1) if v else 0
+    turn = [math.radians(-90 + 360 / len(counts) * i) for i in range(len(counts))]
+    at = lambda i, far: (cx + far * math.cos(turn[i]), cy + far * math.sin(turn[i]))
+    shape = lambda fars: "M" + "L".join("{} {}".format(*map(n, at(i, far))) for i, far in enumerate(fars)) + "z"
+    grid = "".join(shape([size * ring / (top + 1)] * len(counts)) for ring in range(1, top + 2))
+    out = [f'<path d="{grid}" fill="none" stroke="{t["mid"]}" opacity=".45"/>',
+           f'<path d="{shape([reach(v) for _, v in counts])}" fill="{t["red"]}" fill-opacity=".35" stroke="{t["red"]}" stroke-width="2" stroke-linejoin="round"/>']
+    for i, (label, value) in enumerate(counts):
+        x, y = at(i, size + 12)
+        side = MIDDLE if abs(x - cx) < 9 else "" if x > cx else END
+        y += 0 if y < cy - size else 12 if y > cy + size / 2 else 5
+        out.append(f'<text x="{n(x)}" y="{n(y)}" font-size="15" fill="{t["text"]}"{side} {SANS}>{label} <tspan font-weight="600">{value:,}</tspan></text>')
+    return "".join(out)
+
+
+# My contributions as a city or as blocks. YEAR at the top picks which.
+SCALE, GROUND, STREET, MAX_ROWS, FLOOR = .69, 300, 58, 15, 13
+
+
 def by_week(days):
-    """Weekly totals from Sunday, starting at the first week with any activity."""
+    """Weekly totals, from Sunday."""
     weeks = {}
     for day, count in sorted(days.items()):
         week = day - dt.timedelta(days=(day.weekday() + 1) % 7)
         weeks[week] = weeks.get(week, 0) + count
-    first = next((w for w, count in weeks.items() if count), min(weeks))
-    return [(w, count) for w, count in weeks.items() if w >= first]
+    return list(weeks.items())
 
 
 def skyline(t):
@@ -715,212 +798,112 @@ def building(t, x, w, count, peak, per, index, rng):
               f'd="{"".join(pane(*s) for s in spots if s in on)}" fill="{rng.choice(t["lit"])}"/>')
 
 
-def scaffolding(t, x0, slot, w, average, peak):
-    """The coming weeks at the recent average, as unfinished buildings."""
-    h, out = floors(average, peak) * FLOOR + 6, []
-    for i in range(FORECAST_WEEKS):
-        x = x0 + i * slot
-        beams = "".join(f"M{n(x)} {GROUND-h+f}h{n(w)}" for f in range(26, h, 26))
-        out.append(f'<path d="M{n(x)} {GROUND}v{-h}h{n(w)}v{h}M{n(x)} {GROUND-h}{beams}" fill="none" '
-                   f'stroke="{t["plan"]}" stroke-width="1.6" stroke-dasharray="4 4"/>')
-    cx, top = x0 + 2.5 * slot + w / 2, GROUND - h - 74
-    out.append(f'<g stroke="{t["crane"]}" stroke-width="2.6" fill="none"><path d="M{n(cx)} {GROUND}V{n(top)}'
-               f'M{n(cx-78)} {n(top+12)}H{n(cx+30)}M{n(cx)} {n(top)}L{n(cx-70)} {n(top+12)}M{n(cx)} {n(top)}L{n(cx+28)} {n(top+12)}"/>'
-               f'<path stroke-width="1.4" d="M{n(cx-60)} {n(top+12)}v40"/></g>'
-               + rect(cx + 18, top + 12, 12, 9, t["crane"]) + rect(cx - 66, top + 52, 12, 8, t["crane"]))
-    return "".join(out)
-
-
-def draw_city(t, weeks):
-    total, peak = sum(c for _, c in weeks), max(1, max(c for _, c in weeks))
-    per = max(1, math.ceil(peak / 60))                    # contributions per window
-    slot = (W - EDGE * 2) / (len(weeks) + FORECAST_WEEKS)
-    wide, height = slot - 2.5, GROUND + STREET
-    sun = [f'<circle cx="905" cy="{GROUND-70}" r="{r}" fill="{c}"/>'
-           for r, c in zip([640, 490, 350, 232, 138], t["rings"] + [t["sun"]])]
+def draw_city(t, y, w, pad, days, weeks):
+    """Every building is a week and every lit window is a contribution, with the months along the street."""
+    wide, edge, weeks = w / SCALE, pad / SCALE, by_week(days)[-weeks:]
+    peak = max(1, max(count for _, count in weeks))
+    per = max(1, math.ceil(peak / 48))                    # contributions per window
+    slot, sun = (wide - edge * 2) / len(weeks), wide * .74
+    out = [f'<circle cx="{n(sun)}" cy="{GROUND-60}" r="{r}" fill="{c}"/>' for r, c in ((205, t["ring"]), (128, t["sun"]))]
     # Neon bars across the sun, thicker toward the ground. In koi colors they match the sun.
-    bars = "".join(rect(760, GROUND - 150 + i * 24, 290, 3 + i * 2, t["bars"]) for i in range(6))
-    sun.append(f'<clipPath id="s"><circle cx="905" cy="{GROUND-70}" r="138"/></clipPath><g clip-path="url(#s)">{bars}</g>')
-    city, months, seen = [], [], set()
+    bars = "".join(rect(sun - 140, GROUND - 136 + i * 24, 280, 3 + i * 2, t["bars"]) for i in range(6))
+    out.append(f'<clipPath id="s"><circle cx="{n(sun)}" cy="{GROUND-60}" r="128"/></clipPath><g clip-path="url(#s)">{bars}</g>' + skyline(t))
+    months, seen = [], set()
     for i, (week, count) in enumerate(weeks):
-        rng, x = random.Random(week.isoformat()), EDGE + i * slot
-        city.append(building(t, x, wide, count, peak, per, i, rng) if count else park(t, x, wide, rng))
+        rng, x = random.Random(week.isoformat()), edge + i * slot
+        out.append(building(t, x, slot - 2.5, count, peak, per, i, rng) if count else park(t, x, slot - 2.5, rng))
         if week.day <= 7 and week.month not in seen:
             seen.add(week.month)
-            months.append(text(x, GROUND + 30, week.strftime("%b"), 17, "#B9ADAF", font=SANS))
-    recent = [c for _, c in weeks[-8:]]
-    when = "in the last year" if len(weeks) > 51 else f"since {weeks[0][0]:%B}"
-    window = "one contribution" if per == 1 else f"{per} contributions"
-    body = (f'<clipPath id="f"><rect width="{W}" height="{height}" rx="10"/></clipPath><g clip-path="url(#f)">'
-            f'{rect(0, 0, W, height, t["sky"])}{"".join(sun)}{skyline(t)}{"".join(city)}'
-            f'{scaffolding(t, EDGE + len(weeks) * slot, slot, wide, sum(recent) / len(recent), peak)}'
-            f'{rect(0, GROUND, W, STREET, t["street"])}{rect(0, GROUND, W, 3, t["kerb"])}{"".join(months)}'
-            f'{text(W - EDGE, GROUND + 30, "forecast", 17, "#F5EFEA", " text-anchor=" + chr(34) + "end" + chr(34), SANS)}'
-            f'{text(EDGE, 58, f"{total} contributions {when}", 30, t["text"], " font-weight=" + chr(34) + "600" + chr(34), SANS)}'
-            f'{text(EDGE, 90, f"Each building is a week. Each lit window is {window}.", 20, t["text"], "", SANS)}</g>')
-    return svg(W, height, body, t["css"] + ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}")
+            months.append(text(min(x * SCALE, w - pad - 26), y + (GROUND + STREET / 2) * SCALE + 6, week.strftime("%b"), "#CFC6CB", 14))
+    window = "a contribution" if per == 1 else f"{per} contributions"
+    return (text(pad, y + 4, f"Each building is a week. Each lit window is {window}.", t["soft"], 14)
+            + f'<clipPath id="g"><rect width="{n(wide)}" height="{GROUND}"/></clipPath><g transform="translate(0 {n(y)}) scale({SCALE})">'
+              f'<g clip-path="url(#g)">{"".join(out)}</g>{rect(0, GROUND, wide, STREET, t["street"])}{rect(0, GROUND, wide, 3, t["kerb"])}</g>{"".join(months)}')
 
 
-# --------------------------------------------------------------------- days
-def draw_days(t, days):
-    """The last year seen from above, one block per day. Height and color both show the count."""
-    w, h, left, back, tallest = 1200, 370, 78, 232, 112
-    slot, lean, deep = (w - left - 39) / 53, 6, 12            # one week right; one day down and to the left
-    wide, front = slot - 2.5, .82
-    start, peak = min(days), max(1, max(days.values()))
-    best = max(days, key=lambda day: (days[day], day))
+def draw_year(t, x, y, w, days, weeks):
+    """The latest weeks as 3D blocks, one per day, with y at the back edge. Height and color both show the count."""
+    lean, deep, tallest = 4.5, 9, 84                      # one day is this far left and down
+    slot = (w - 7 * lean) / weeks
+    wide, dx, dy = slot - 2, lean * .8, deep * .8
+    start = max(days) - dt.timedelta(days=(max(days).weekday() + 1) % 7, weeks=weeks - 1)
+    days = {day: count for day, count in days.items() if day >= start}
+    peak, best = max(1, max(days.values())), max(days, key=lambda day: (days[day], day))
     flat, blocks, months, seen, label = [], [], [], set(), ""
     for day, count in sorted(days.items(), key=lambda item: ((item[0] - start).days % 7, item[0])):
         week, row = divmod((day - start).days, 7)
-        x, y = left + week * slot - (row + 1) * lean, back + (row + 1) * deep          # front left corner
-        dx, dy = lean * front, deep * front
+        left, low = x + 7 * lean + week * slot - (row + 1) * lean, y + (row + 1) * deep       # front left corner
         if row == 0 and day.day <= 7 and day.month not in seen:
             seen.add(day.month)
-            months.append(text(left + week * slot - 7 * lean, back + 7 * deep + 32, day.strftime("%b"), 17, t["soft"], font=SANS))
+            months.append(text(x + week * slot, y + 7 * deep + 26, day.strftime("%b"), t["soft"], 14))
         if not count:
-            flat.append(f"M{n(x)} {n(y)}h{n(wide)}l{n(dx)} {n(-dy)}h{n(-wide)}z")
+            flat.append(f"M{n(left)} {n(low)}h{n(wide)}l{n(dx)} {n(-dy)}h{n(-wide)}z")
             continue
         up = 4 + (tallest - 4) * count / peak
         ink = t["heat"][min(3, int(4 * math.sqrt(count / peak)))]
-        side = f"M{n(x+wide)} {n(y)}v{n(-up)}l{n(dx)} {n(-dy)}v{n(up)}z"
         blocks.append(
-            f'<g class="b" style="animation-delay:{week*.022:.2f}s"><path fill="{ink}" d="M{n(x)} {n(y)}v{n(-up)}l{n(dx)} {n(-dy)}h{n(wide)}v{n(up)}l{n(-dx)} {n(dy)}z"/>'
-            f'<path opacity=".14" d="M{n(x)} {n(y)}v{n(-up)}h{n(wide)}v{n(up)}z"/><path opacity=".42" d="{side}"/></g>')
+            f'<g class="b" style="animation-delay:{week*.03:.2f}s"><path fill="{ink}" d="M{n(left)} {n(low)}v{n(-up)}l{n(dx)} {n(-dy)}h{n(wide)}v{n(up)}l{n(-dx)} {n(dy)}z"/>'
+            f'<path opacity=".14" d="M{n(left)} {n(low)}v{n(-up)}h{n(wide)}v{n(up)}z"/><path opacity=".42" d="M{n(left+wide)} {n(low)}v{n(-up)}l{n(dx)} {n(-dy)}v{n(up)}z"/></g>')
         if day == best:
-            spot = min(x + wide / 2 + dx, w - 80)
-            label = text(spot, y - up - dy - 10, f"{count} on {day:%b} {day.day}", 17, t["text"], ' text-anchor="middle" font-weight="600"', SANS)
-    body = (rect(0, 0, w, h, t["sky"], ' rx="10"') + text(36, 56, "A year, day by day", 30, t["text"], ' font-weight="600"', SANS)
-            + text(36, 90, "Each block is a day. The taller it is, the more I contributed.", 20, t["text"], font=SANS)
-            + f'<path d="{"".join(flat)}" fill="{t["empty"]}"/>' + "".join(blocks) + label + "".join(months))
-    return svg(w, h, body, t["css"] + ".b{transform-box:fill-box;transform-origin:50% 100%;animation:rise .7s cubic-bezier(.2,.8,.3,1) both}"
-                                      "@keyframes rise{from{transform:scaleY(0)}}")
+            label = text(min(left + wide / 2 + dx, x + w - 44), low - up - dy - 8, f"{count} on {day:%b} {day.day}", t["text"], 14, MIDDLE + STRONG)
+    return f'<path d="{"".join(flat)}" fill="{t["empty"]}"/>{"".join(blocks)}{label}{"".join(months)}'
 
 
-# -------------------------------------------------------------------- stats
-def search(kind, query, page=1):
-    head = {"User-Agent": "profile-city"}
-    if os.environ.get("GITHUB_TOKEN"):
-        head["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    url = f"https://api.github.com/search/{kind}?q={query}&per_page=100&page={page}"
-    found = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30))
-    if found["incomplete_results"]:
-        raise SystemExit("GitHub search timed out; keeping the old stats.")
-    return found
+# -------------------------------------------------------------------- panel
+def draw_panel(t, narrow, days, work):
+    w, pad = (430, 24) if narrow else (830, 40)
+    inner, y, rules, body = w - pad * 2, 630 if narrow else 450, [], []
 
+    def section(height, drawing, title="", note=""):
+        """A rule, a heading and a drawing. Moves y down to where the next section starts."""
+        nonlocal y
+        rules.append(f"M{pad} {y}H{w-pad}")
+        body.append((text(pad, y + 48, title, t["text"], 18, STRONG) if title else "")
+                    + (text(w - pad, y + 48, note, t["soft"], 14, END) if note else "") + drawing)
+        y += height
 
-def files_changed(job):
-    """Every file touched by these commits. Fetches history only, never file contents."""
-    repo, commits = job
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        subprocess.run(["git", "clone", "--quiet", "--bare", "--filter=blob:none", f"https://github.com/{repo}.git", folder],
-                       check=True, timeout=120, env=env)
-        listed = subprocess.run(["git", "-C", folder, "diff-tree", "--stdin", "--root", "-r", "--no-renames", "--name-only", "--no-commit-id"],
-                                input="\n".join(commits) + "\n", check=True, timeout=60, env=env, capture_output=True, text=True, encoding="utf-8")
-    return listed.stdout.splitlines()
+    weeks = 26 if narrow else 53
+    shown = sorted(days)[-(weeks * 7):]
+    total = f"{sum(days[day] for day in shown)} contributions"
+    def year(title, second):
+        """The street ends one pixel past its section, so it hides the rule below it."""
+        if YEAR != "blocks":
+            section(316, draw_city(t, y + 70, w, pad, days, weeks), title, total)
+        if YEAR != "city":
+            section(296, draw_year(t, pad, y + 176, inner, days, weeks), second if YEAR == "both" else title, total)
 
-
-def fetch_work():
-    """Public activity from GitHub search, and the languages of the files in my own commits."""
-    commits, page = [], 1
-    while True:
-        found = search("commits", f"author:{USER}", page)
-        commits += found["items"]
-        if len(commits) >= min(found["total_count"], 1000) or not found["items"]:       # search stops at 1000
-            break
-        page += 1
-    repos = collections.defaultdict(list)
-    for commit in commits:
-        repos[commit["repository"]["full_name"]].append(commit["sha"])
-    with ThreadPoolExecutor(5) as pool:
-        names = [name for listed in pool.map(files_changed, repos.items()) for name in listed]
-    count = lambda query: search("issues", query)["total_count"]
-    return {
-        "radar": [("Commits", found["total_count"]), ("Pull requests", count(f"author:{USER}+type:pr")),
-                  ("Reviews", count(f"reviewed-by:{USER}+-author:{USER}+type:pr")),
-                  ("Issues", count(f"author:{USER}+type:issue")), ("Repos", len(repos))],
-        "merged": count(f"author:{USER}+type:pr+is:merged"),
-        "languages": collections.Counter(LANGUAGES[end] for name in names if (end := Path(name).suffix.lower()) in LANGUAGES),
-    }
-
-
-def longest_streak(days):
-    best = run = 0
-    for _, count in sorted(days.items()):
-        run = run + 1 if count else 0
-        best = max(best, run)
-    return best
-
-
-def draw_radar(t, cx, cy, size, counts):
-    """Rings at 1, 10, 100 and 1000, so one issue and a hundred commits fit on the same chart."""
-    top = max(3, math.ceil(math.log10(max(1, max(v for _, v in counts)))))
-    reach = lambda v: size * (1 + math.log10(v)) / (top + 1) if v else 0
-    turn = [math.radians(-90 + 360 / len(counts) * i) for i in range(len(counts))]
-    at = lambda i, far: (cx + far * math.cos(turn[i]), cy + far * math.sin(turn[i]))
-    shape = lambda fars: "M" + "L".join("{} {}".format(*map(n, at(i, far))) for i, far in enumerate(fars)) + "z"
-    grid = "".join(shape([size * ring / (top + 1)] * len(counts)) for ring in range(1, top + 2))
-    grid += "".join("M{} {}L{} {}".format(n(cx), n(cy), *map(n, at(i, size))) for i in range(len(counts)))
-    marks = [reach(v) for _, v in counts]
-    out = [f'<path d="{grid}" fill="none" stroke="{t["mid"]}" stroke-width="1.2" opacity=".5"/>',
-           f'<path d="{shape(marks)}" fill="{t["red"]}" fill-opacity=".32" stroke="{t["red"]}" stroke-width="2.5" stroke-linejoin="round"/>']
-    for i, ((label, value), far) in enumerate(zip(counts, marks)):
-        x, y = at(i, far)
-        out.append(rect(x - 5, y - 5, 10, 10, t["red"], f' stroke="{t["sky"]}" stroke-width="2"'))
-        x, y = at(i, size + 16)
-        side = "middle" if abs(x - cx) < 9 else "start" if x > cx else "end"
-        y += -2 if y < cy - size else 14 if y > cy + size / 2 else 6
-        out.append(f'<text x="{n(x)}" y="{n(y)}" font-size="19" fill="{t["text"]}" text-anchor="{side}" {SANS}>'
-                   f'{label} <tspan font-weight="600">{value:,}</tspan></text>')
-    return "".join(out)
-
-
-def draw_stats(t, days, work):
-    w, h, edge = 1200, 400, 36
-    made = dict(work["radar"])["Pull requests"]
-    out = [rect(0, 0, w, h, t["sky"], ' rx="10"'), text(edge, 56, "GitHub in numbers", 30, t["text"], ' font-weight="600"', SANS),
-           text(edge, 90, "Public activity, redrawn every night.", 20, t["text"], font=SANS)]
-    facts = [(sum(1 for c in days.values() if c), "days with a", "contribution"),
-             (longest_streak(days), "days in a row,", "my longest streak"),
-             (work["merged"], "pull requests", f"merged, of {made:,}")]
-    for i, (value, *lines) in enumerate(facts):
-        y = 176 + i * 82
-        out.append(text(edge + 78, y, f"{value:,}", 46, t["red"], ' text-anchor="end" font-weight="600"', SANS))
-        out += [text(edge + 96, y - 20 + k * 24, line, 19, t["text"], font=SANS) for k, line in enumerate(lines)]
-
-    out.append(draw_radar(t, 524, 216, 126, work["radar"]))
-    out.append(text(524, 374, "Each ring is ten times the one inside it", 16, t["soft"], ' text-anchor="middle"', SANS))
-
-    # Languages, one square for every five percent.
-    left, bar, cell, squares = 822, 938, 9, 20
-    total, ranked = max(1, sum(work["languages"].values())), work["languages"].most_common()
-    rows = ranked[:5] + ([("Other", sum(c for _, c in ranked[5:]))] if len(ranked) > 5 else [])
-    out.append(text(left, 90, "Languages in the code I changed", 20, t["text"], font=SANS))
-    for i, (name, count) in enumerate(rows):
-        y, full, share = 134 + i * 40, squares * count / total, 100 * count / total
-        out.append(text(left, y, name, 19, t["text"], font=SANS))
-        out.append(text(w - edge, y, "<1%" if share < .5 else f"{share:.0f}%", 19, t["text"], ' text-anchor="end" font-weight="600"', SANS))
-        for k in range(squares):
-            x = bar + k * cell
-            out.append(rect(x, y - 14, cell - 2, 16, t["empty"]))
-            if full > k:
-                out.append(rect(x, y - 14, (cell - 2) * min(1, full - k), 16, t["red"]))
-    out.append(text(left, 374, "Counted by files changed in my commits", 16, t["soft"], font=SANS))
-    return svg(w, h, "".join(out), t["css"])
-
-
-def save(name, draw, *data):
-    for mode, t in THEMES.items():
-        (ASSETS / f"{name}-{mode}.svg").write_text(draw(t, *data), encoding="utf-8", newline="\n")
+    if narrow:
+        body += [draw_name(t, pad + 41, 44, 300), draw_card(t, pad, 240, inner)]
+        section(728, draw_proudest(t, pad, y + 72, inner, True), "What I'm proudest of")
+        section(484, draw_tools(t, pad, y + 80, inner, 4), "Tools")
+        section(280, draw_languages(t, pad, y + 94, inner, work["languages"]), "Languages in my commits")
+        year("My last six months", "Day by day")
+        section(440, cube.draw_cube(90, y + 22, 250) + cube.draw_timer(t, 95, y + 294, 12)
+                + text(w / 2, y + 408, "My best Rubik's Cube solve, in seconds", t["text"], 15, MIDDLE))
+    else:
+        body += [draw_name(t, pad, 170, 290), draw_koi(pad - 10, 80, 310), draw_card(t, 390, 62, 400)]
+        section(466, draw_proudest(t, pad, y + 74, inner, False), "What I'm proudest of")
+        section(284, draw_tools(t, pad - 14, y + 80, inner + 28, 8), "Tools")
+        section(298, draw_languages(t, pad, y + 94, 330, work["languages"]) + text(460, y + 48, "Activity", t["text"], 18, STRONG)
+                + draw_radar(t, 592, y + 170, 84, work["radar"]), "Languages in my commits", "log scale")
+        year("My year", "Day by day")
+        section(282, cube.draw_cube(82, y + 16, 250) + cube.draw_timer(t, 438, y + 78, 13)
+                + text(438, y + 206, "My best Rubik's Cube solve, in seconds", t["text"], 16))
+    style = (t["css"] + cube.style(12 if narrow else 13)
+             + ".p{animation:gather 1.5s cubic-bezier(.16,1,.3,1) both}@keyframes gather{from{transform:translate(var(--x),var(--y));opacity:.3}}"
+               ".flow{animation:flow 1.4s linear infinite}@keyframes flow{to{stroke-dashoffset:-18}}"
+               ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}"
+               ".b{transform-box:fill-box;transform-origin:50% 100%;animation:rise .7s cubic-bezier(.16,1,.3,1) both}@keyframes rise{from{transform:scaleY(0)}}"
+               "@media (prefers-reduced-motion:reduce){*{animation:none!important}}")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {y}" width="{w}" height="{y}"><style>{style}</style>'
+            f'<rect x=".5" y=".5" width="{w-1}" height="{y-1}" rx="11.5" fill="{t["sky"]}" stroke="{t["rim"]}"/>'
+            f'<path d="{"".join(rules)}" stroke="{t["rim"]}"/>{"".join(body)}</svg>')
 
 
 if __name__ == "__main__":
+    days, work = fetch_days(), fetch_work()
     ASSETS.mkdir(parents=True, exist_ok=True)
-    save("name", draw_name)
-    save("kpmg", draw_kpmg)
-    save("log", draw_log)
-    days = fetch_days()
-    save("city", draw_city, by_week(days))
-    save("days", draw_days, days)
-    save("stats", draw_stats, days, fetch_work())       # last: it needs the most from GitHub
+    for mode, t in THEMES.items():
+        for size in ("wide", "narrow"):
+            (ASSETS / f"{size}-{mode}.svg").write_text(draw_panel(t, size == "narrow", days, work), encoding="utf-8", newline="\n")
     print(f"Drew {sum(days.values())} contributions.")
