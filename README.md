@@ -15,7 +15,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/log-dark.svg" />
-  <img src="assets/log-light.svg" width="100%" alt="A git log of my recent work, with two hackathon prizes: Goldman Sachs 2nd place for LoanWick and the Notability prize for Vision OS. Below it, the tools I use: Python, SQL, Power BI, pandas, NumPy, scikit-learn, PyTorch, Jupyter, ChromaDB, Azure and Git." />
+  <img src="assets/log-light.svg" width="100%" alt="A git log of my recent work, with two hackathon prizes: Goldman Sachs 2nd place for LoanWick and the Notability prize for Vision OS. Below it, the tools I use: Python, SQL, Power BI, pandas, NumPy, scikit-learn, matplotlib, Jupyter, DuckDB, Git, PyTorch, OpenCV, MediaPipe, YOLO, Hugging Face, Gemini, ChromaDB, Azure, TypeScript and React." />
 </picture>
 
 <picture>
@@ -29,6 +29,16 @@
 - **[LoanWick](https://github.com/minhle211/LoanWick-HackUTD26)**, [2nd place, Goldman Sachs track](https://devpost.com/software/loan-wick), HackUTD 2026. It helps loan officers catch the same equipment pledged on two loans, and shows the evidence behind each finding. I built the database backend.
 - **[Vision OS](https://github.com/yukevindai/VisionOS)**, [Best Use of Notability](https://devpost.com/software/vision-os-4ckmq3), Cal Hacks 13.0. An iPhone assistant that helps blind and visually impaired people find the things around them. I worked on the live hand and object tracking.
 - **[Online Learning, the Human Way](https://github.com/dong-quan-tran/acm-online-learning-human-way)**, ACM Research. Can a model learn from images as they arrive, seeing each one only once? I built the data loaders and an MNIST baseline that reaches 96.4% after a single pass.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/stats-dark.svg" />
+  <img src="assets/stats-light.svg" width="100%" alt="My public GitHub activity: days with a contribution, longest streak, merged pull requests, a radar of commits, pull requests, reviews, issues and repos, and the languages in the code I changed, mostly Python and TypeScript." />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/days-dark.svg" />
+  <img src="assets/days-light.svg" width="100%" alt="The last year of my contributions as 3D blocks, one per day. Taller blocks are busier days." />
+</picture>
 
 ### Open source
 
@@ -44,4 +54,4 @@
 - **[Airbnb Superhost prediction](https://github.com/ngkhoi111/airbnb-superhost-prediction)**. A logistic regression that reaches 0.82 AUC, and still 0.80 with only five features.
 - **[E-commerce discount intelligence](https://github.com/ngkhoi111/ecommerce-discount-intelligence)**, just started. Would this shopper have bought without the discount?
 
-<sub>The koi and the city redraw themselves every night. The koi is by <a href="https://github.com/yalongwastaken/git-koi">git-koi</a>; the rest is <a href="scripts/draw.py">one Python file</a>.</sub>
+<sub>The koi, the city and the numbers redraw themselves every night. The koi is by <a href="https://github.com/yalongwastaken/git-koi">git-koi</a>; the rest is <a href="scripts/draw.py">one Python file</a>.</sub>
