@@ -18,6 +18,8 @@ USER = "ngkhoi111"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 # ================================================================ edit these
+# "both" shifts between the two while someone watches; "koi" or "cyberpunk" keeps one.
+PALETTE = "both"
 NAME = ["KHOI", "NGUYEN"]
 TAGLINE = "Business analytics at UT Arlington. Break Through Tech AI fellow."
 
@@ -43,22 +45,71 @@ KPMG_LINE = "100 research papers in, one cited brief out. Each finding links bac
 SCORES, SCORE_MAX = [("First version", 17.5), ("Released version", 25)], 38
 # ===========================================================================
 
-THEMES = {
-    "dark": dict(
-        red="#EE4B34", gold="#F2B84B", white="#F5EFEA", panda="#F5EFEA", mid="#8F6A66", fin="#BDB1AD",
-        text="#E9E4E1", soft="#9A9092", line="#EE4B34", hollow="#0D1117",
-        sky="#120C10", rings=["#1B0F13", "#291216", "#3D1518", "#5E1B1B"], sun="#EE4B34",
-        far="#241519", wall=["#211A1F", "#261E23", "#1D171B"], pane="#3A2F35", lit="#FFE7C4",
-        leaf=["#8C2A22", "#A8352A", "#6F211D"], trunk="#3A2226",
-        street="#0B080A", kerb="#4A2A2B", plan="#F5EFEA", crane="#0B080A"),
-    "light": dict(
-        red="#D93A24", gold="#9A5F00", white="#2B2326", panda="#F6DAD4", mid="#C08A83", fin="#A3989A",
-        text="#2B2326", soft="#6F6568", line="#D93A24", hollow="#FFFFFF",
-        sky="#FFF6F4", rings=["#FFECE8", "#FFDDD6", "#FFC8BD", "#FBA899"], sun="#E2442E",
-        far="#F6DAD4", wall=["#2F272B", "#372E32", "#292226"], pane="#51464B", lit="#FFDDA6",
-        leaf=["#D9503D", "#E87563", "#C23F2E"], trunk="#6B4A46",
-        street="#2B2326", kerb="#5A4A4E", plan="#2B2326", crane="#2B2326"),
+PALETTES = {
+    "koi": {
+        "dark": dict(
+            red="#EE4B34", name=["#EE4B34"], gold="#F2B84B", white="#F5EFEA", panda="#F5EFEA", mid="#8F6A66", fin="#BDB1AD",
+            text="#E9E4E1", soft="#9A9092", line="#EE4B34", hollow="#0D1117",
+            sky="#120C10", rings=["#1B0F13", "#291216", "#3D1518", "#5E1B1B"], sun="#EE4B34",
+            far="#241519", wall=["#211A1F", "#261E23", "#1D171B"], pane="#3A2F35", lit=["#FFE7C4"], bars="#EE4B34",
+            leaf=["#8C2A22", "#A8352A", "#6F211D"], trunk="#3A2226",
+            street="#0B080A", kerb="#4A2A2B", plan="#F5EFEA", crane="#0B080A"),
+        "light": dict(
+            red="#D93A24", name=["#D93A24"], gold="#9A5F00", white="#2B2326", panda="#F6DAD4", mid="#C08A83", fin="#A3989A",
+            text="#2B2326", soft="#6F6568", line="#D93A24", hollow="#FFFFFF",
+            sky="#FFF6F4", rings=["#FFECE8", "#FFDDD6", "#FFC8BD", "#FBA899"], sun="#E2442E",
+            far="#F6DAD4", wall=["#2F272B", "#372E32", "#292226"], pane="#51464B", lit=["#FFDDA6"], bars="#E2442E",
+            leaf=["#D9503D", "#E87563", "#C23F2E"], trunk="#6B4A46",
+            street="#2B2326", kerb="#5A4A4E", plan="#2B2326", crane="#2B2326"),
+    },
+    "cyberpunk": {
+        "dark": dict(
+            red="#FF2E88", name=["#FF2E88", "#1FE5F2"], gold="#FCEE0A", white="#1FE5F2", panda="#D9FBFF",
+            mid="#7C5CFF", fin="#7C5CFF",
+            text="#EDEBFF", soft="#9A94C7", line="#FF2E88", hollow="#0D1117",
+            sky="#0B0620", rings=["#160B38", "#2A1058", "#4B1473", "#831A86"], sun="#FF2E88", bars="#831A86",
+            far="#1D1146", wall=["#100A2E", "#140C38", "#0D0828"], pane="#2B1F5C", lit=["#1FE5F2", "#FCEE0A", "#FF7AB8"],
+            leaf=["#0E8FA3", "#6A35D9", "#0B6F86"], trunk="#2B1F5C",
+            street="#060314", kerb="#1FE5F2", plan="#1FE5F2", crane="#060314"),
+        "light": dict(
+            red="#E0106A", name=["#E0106A", "#0089A3"], gold="#C74A00", white="#0089A3", panda="#C9EEF5",
+            mid="#8B6CF0", fin="#8B6CF0",
+            text="#1E1246", soft="#665C93", line="#E0106A", hollow="#FFFFFF",
+            sky="#F6F1FF", rings=["#EBDFFF", "#DDC8FF", "#CFA9FA", "#D98AE6"], sun="#FF2E88", bars="#D98AE6",
+            far="#E0D3FA", wall=["#1E1246", "#251755", "#1A0F3D"], pane="#3D2D78", lit=["#4DEBF5", "#FCEE0A", "#FF9CCB"],
+            leaf=["#12A5BA", "#8B6CF0", "#0D8CA0"], trunk="#4A3A85",
+            street="#1E1246", kerb="#0FB5C9", plan="#1E1246", crane="#1E1246"),
+    },
 }
+LOOP = 16        # seconds for the name to become a koi and return
+
+
+def theme(mode):
+    """The colors for one mode. For "both", CSS variables that shift between the palettes."""
+    if PALETTE != "both":
+        return {**PALETTES[PALETTE][mode], "css": ""}
+    first, second = PALETTES["koi"][mode], PALETTES["cyberpunk"][mode]
+    names, pairs = {}, []
+    for key in first:
+        a, b = first[key], second[key]
+        if isinstance(a, list):
+            size = max(len(a), len(b))
+            names[key] = [f"var(--{key}{i})" for i in range(size)]
+            pairs += [(f"--{key}{i}", a[i % len(a)], b[i % len(b)]) for i in range(size)]
+        else:
+            names[key] = f"var(--{key})"
+            pairs.append((f"--{key}", a, b))
+    koi = "".join(f"{v}:{a};" for v, a, _ in pairs)
+    neon = "".join(f"{v}:{b};" for v, _, b in pairs)
+    # The change happens as the name turns into the koi, so everything moves together.
+    names["css"] = (
+        "".join(f"@property {v}{{syntax:'&lt;color&gt;';inherits:true;initial-value:{a}}}" for v, a, _ in pairs)
+        + f"svg{{{koi}animation:palette {LOOP*2}s linear 3s infinite}}"
+        + f"@keyframes palette{{0%,22%,78%,100%{{{koi}}}28%,72%{{{neon}}}}}")
+    return names
+
+
+THEMES = {mode: theme(mode) for mode in ("dark", "light")}
 MONO = "font-family=\"ui-monospace,'Cascadia Code','SF Mono',Menlo,Consolas,monospace\""
 SANS = "font-family=\"-apple-system,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif\""
 
@@ -270,7 +321,7 @@ def name_pixels(t):
         for letter in word:
             glyph = GLYPHS[letter].split()
             for r, bits in enumerate(glyph):
-                out += [(x + c * PITCH, 6 + row * 9 * PITCH + r * PITCH, t["red"])
+                out += [(x + c * PITCH, 6 + row * 9 * PITCH + r * PITCH, t["name"][row % len(t["name"])])
                         for c, bit in enumerate(bits) if bit == "1"]
             x += (len(glyph[0]) + 1) * PITCH
     return out
@@ -335,13 +386,13 @@ def draw_name(t):
             f'animation-delay:{late:.2f}s,{3+late*.6:.2f}s"/>')
     style = """
 rect{fill:var(--c);opacity:var(--o);transform:translate(var(--x),var(--y)) scale(1);
-animation:gather 1.7s steps(9) both,swim 22s cubic-bezier(.6,0,.25,1) infinite}
+animation:gather 1.7s steps(9) both,swim LOOPs cubic-bezier(.6,0,.25,1) infinite}
 @keyframes gather{from{transform:translate(var(--sx),var(--sy)) scale(1);opacity:.55}}
-@keyframes swim{0%,48%,100%{transform:translate(var(--x),var(--y)) scale(1);fill:var(--c);opacity:var(--o)}
-56%,90%{transform:translate(var(--X),var(--Y)) scale(.72);fill:var(--C);opacity:var(--O)}}
+@keyframes swim{0%,44%,100%{transform:translate(var(--x),var(--y)) scale(1);fill:var(--c);opacity:var(--o)}
+56%,88%{transform:translate(var(--X),var(--Y)) scale(.72);fill:var(--C);opacity:var(--O)}}
 """
     tag = text(8, 376, TAGLINE, 26, t["text"], font=SANS)
-    return svg(NAME_W, NAME_H, "".join(body) + tag, style)
+    return svg(NAME_W, NAME_H, "".join(body) + tag, t["css"] + style.replace("LOOP", str(LOOP)))
 
 
 # --------------------------------------------------------------------- kpmg
@@ -385,7 +436,7 @@ def draw_kpmg(t):
             if points > k:
                 out.append(rect(x, sy, 13 * min(1, points - k), 13, fill))
     out.append(text(sx, 306, "Answer completeness on the same 8 questions", 15, t["soft"], font=SANS))
-    return svg(w, h, "".join(out), ".cite{animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}")
+    return svg(w, h, "".join(out), t["css"] + ".cite{animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}")
 
 
 # ---------------------------------------------------------------------- log
@@ -428,7 +479,7 @@ def draw_log(t):
                         for r, line in enumerate(ICONS[tool].split()) for c, ch in enumerate(line) if ch == ink)
             out.append(f'<path d="{d}" fill="{fill}" shape-rendering="crispEdges"/>')
         out.append(text(8 + gap * (i + .5), top + 126, tool, 18, t["text"], ' text-anchor="middle"', SANS))
-    return svg(w, top + 146, "".join(out))
+    return svg(w, top + 146, "".join(out), t["css"])
 
 
 # --------------------------------------------------------------------- city
@@ -488,15 +539,15 @@ def park(t, x, w, rng):
     if kind == "pair":
         return (f'<circle cx="{n(cx-5)}" cy="{g-7}" r="7" fill="{leaf}"/>'
                 f'<circle cx="{n(cx+5)}" cy="{g-9}" r="8.5" fill="{t["leaf"][0]}"/>')
-    return (f'<circle cx="{n(cx)}" cy="{g-29}" r="9" fill="{t["lit"]}" opacity=".25"/>'
-            + rect(cx - 1, g - 27, 2, 27, t["trunk"]) + f'<circle cx="{n(cx)}" cy="{g-29}" r="3.4" fill="{t["lit"]}"/>')
+    return (f'<circle cx="{n(cx)}" cy="{g-29}" r="9" fill="{t["lit"][0]}" opacity=".25"/>'
+            + rect(cx - 1, g - 27, 2, 27, t["trunk"]) + f'<circle cx="{n(cx)}" cy="{g-29}" r="3.4" fill="{t["lit"][0]}"/>')
 
 
 def roof(x, w, top, rows, fill, t, rng):
     cx = x + w / 2
     if rows >= 15:
         return (f'<path d="M{n(x+3)} {n(top+.5)}v-8.5h{n(w-6)}v8.5z M{n(cx-4)} {n(top-8)}v-7h8v7z" fill="{fill}"/>'
-                + rect(cx - .9, top - 38, 1.8, 24, fill) + f'<circle cx="{n(cx)}" cy="{n(top-39)}" r="2.2" fill="{t["lit"]}"/>')
+                + rect(cx - .9, top - 38, 1.8, 24, fill) + f'<circle cx="{n(cx)}" cy="{n(top-39)}" r="2.2" fill="{t["lit"][0]}"/>')
     kind = rng.choice(["tank", "slope", "box", "mast"]) if rows > 4 else "slope"
     if kind == "tank":
         return (f'<path d="M{n(cx-6)} {n(top-6)}h12v-9l-6 -5l-6 5z M{n(cx-5)} {n(top)}v-7h1.6v7z '
@@ -524,7 +575,7 @@ def building(t, x, w, count, peak, per, index, rng):
     return (rect(x, top, w, GROUND - top, fill) + roof(x, w, top, rows, fill, t, rng)
             + f'<path d="{"".join(pane(*s) for s in spots if s not in on)}" fill="{t["pane"]}"/>'
             + f'<path class="lit" style="animation-delay:{index*.055:.2f}s" '
-              f'd="{"".join(pane(*s) for s in spots if s in on)}" fill="{t["lit"]}"/>')
+              f'd="{"".join(pane(*s) for s in spots if s in on)}" fill="{rng.choice(t["lit"])}"/>')
 
 
 def scaffolding(t, x0, slot, w, average, peak):
@@ -550,6 +601,9 @@ def draw_city(t, weeks):
     wide, height = slot - 2.5, GROUND + STREET
     sun = [f'<circle cx="905" cy="{GROUND-70}" r="{r}" fill="{c}"/>'
            for r, c in zip([640, 490, 350, 232, 138], t["rings"] + [t["sun"]])]
+    # Neon bars across the sun, thicker toward the ground. In koi colors they match the sun.
+    bars = "".join(rect(760, GROUND - 150 + i * 24, 290, 3 + i * 2, t["bars"]) for i in range(6))
+    sun.append(f'<clipPath id="s"><circle cx="905" cy="{GROUND-70}" r="138"/></clipPath><g clip-path="url(#s)">{bars}</g>')
     city, months, seen = [], [], set()
     for i, (week, count) in enumerate(weeks):
         rng, x = random.Random(week.isoformat()), EDGE + i * slot
@@ -567,7 +621,7 @@ def draw_city(t, weeks):
             f'{text(W - EDGE, GROUND + 30, "forecast", 17, "#F5EFEA", " text-anchor=" + chr(34) + "end" + chr(34), SANS)}'
             f'{text(EDGE, 58, f"{total} contributions {when}", 30, t["text"], " font-weight=" + chr(34) + "600" + chr(34), SANS)}'
             f'{text(EDGE, 90, f"Each building is a week. Each lit window is {window}.", 20, t["text"], "", SANS)}</g>')
-    return svg(W, height, body, ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}")
+    return svg(W, height, body, t["css"] + ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}")
 
 
 if __name__ == "__main__":
