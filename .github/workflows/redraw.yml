@@ -1,0 +1,46 @@
+name: Redraw the profile
+
+on:
+  schedule:
+    - cron: "20 0 * * *" # just after midnight UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/draw.py, .github/workflows/redraw.yml]
+
+permissions:
+  contents: write
+
+concurrency: redraw
+
+jobs:
+  redraw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Draw the name, KPMG panel, log and city
+        run: python3 scripts/draw.py
+
+      # Pinned to the exact commit of v1.0.2, so the code that runs cannot change.
+      # body: white, black, asagi, tea, gold or platinum
+      - name: Draw the koi
+        if: ${{ !cancelled() }}
+        uses: yalongwastaken/git-koi@7305e9b1fadee6f43d3b4fa543a25d4cde79856e
+        with:
+          body: white
+
+      # Runs even if one drawing failed, so the other still updates.
+      - name: Commit what changed
+        if: ${{ !cancelled() }}
+        run: |
+          git add assets
+          if [ -f koi/koi.gif ]; then git add koi/koi.gif; fi
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Redraw the koi and the city"
+          git push --quiet
