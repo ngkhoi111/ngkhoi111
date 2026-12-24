@@ -34,6 +34,8 @@ YEAR = "city"
 NAME = ["KHOI", "NGUYEN"]
 LINKEDIN = "https://www.linkedin.com/in/khoi-anh-le-nguyen"
 DEVPOST = "https://devpost.com/ngkhoi1110"
+LOANWICK_PRIZE = "https://devpost.com/software/loan-wick"
+VISION_PRIZE = "https://devpost.com/software/vision-os-4ckmq3"
 KPMG = "https://github.com/Break-Through-Tech/KPMG-1F-ai-research-intelligence-agent-for-business-insight-translation"
 LOANWICK = "https://github.com/minhle211/LoanWick-HackUTD26"
 VISION = "https://github.com/yukevindai/VisionOS"
@@ -66,8 +68,8 @@ BOLD = {"Highlights"}                # the groups whose values stand out
 PROUDEST = [
     ("briefcase", "KPMG AI Research Agent", "Paid industry project", "AI Research Intelligence Developer",
      "Break Through Tech AI Studio, since Aug 2026", ["An AI agent that reads research papers and", "turns them into cited business advice."], KPMG),
-    ("medal", "LoanWick", "2nd Place", "Goldman Sachs Track", "HackUTD 2026", ["Catches one machine", "pledged on two loans."], DEVPOST),
-    ("trophy", "Vision OS", "Winner", "Best Use of Notability", "Cal Hacks 13.0", ["Guides a blind user's hand", "to the object they need."], DEVPOST),
+    ("medal", "LoanWick", "2nd Place", "Goldman Sachs Track", "HackUTD 2026", ["Catches one machine", "pledged on two loans."], LOANWICK_PRIZE),
+    ("trophy", "Vision OS", "Winner", "Best Use of Notability", "Cal Hacks 13.0", ["Guides a blind user's hand", "to the object they need."], VISION_PRIZE),
 ]
 # Any name in ICONS below works here.
 TOOLS = ["Python", "SQL", "Power BI", "pandas", "NumPy", "scikit-learn", "matplotlib", "Jupyter",
