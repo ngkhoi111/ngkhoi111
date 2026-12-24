@@ -38,7 +38,7 @@ jobs:
       - name: Commit what changed
         if: ${{ !cancelled() }}
         run: |
-          git add assets
+          git add assets README.md
           if [ -f koi/koi.gif ]; then git add koi/koi.gif; fi
           if git diff --cached --quiet; then
             echo "Nothing changed."

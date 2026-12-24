@@ -1,4 +1,7 @@
-"""Draw the profile panel in assets/, for wide and narrow screens, in dark and light.
+"""Draw the profile in assets/ and write README.md, for wide and narrow screens, in dark and light.
+
+A picture can only link to one page, so the profile is cut into pieces that sit together with no
+gaps. Each piece opens its own page. To change words or links, edit the settings below.
 
 Needs only Python and git. Run it with:  python scripts/draw.py
 """
@@ -29,33 +32,42 @@ PALETTE = "both"
 # How my contributions are drawn: "city" is a building per week, "blocks" is a 3D block per day, or "both".
 YEAR = "city"
 NAME = ["KHOI", "NGUYEN"]
+LINKEDIN = "https://www.linkedin.com/in/khoi-anh-le-nguyen"
+DEVPOST = "https://devpost.com/ngkhoi1110"
+KPMG = "https://github.com/Break-Through-Tech/KPMG-1F-ai-research-intelligence-agent-for-business-insight-translation"
+LOANWICK = "https://github.com/minhle211/LoanWick-HackUTD26"
+VISION = "https://github.com/yukevindai/VisionOS"
+ACM = "https://github.com/dong-quan-tran/acm-online-learning-human-way"
+# Label, value, and the page it opens. A row without a page opens my LinkedIn.
 CARD = [
     ("khoi@uta", [
-        ("Education", "UT Arlington, Business Analytics"),
-        ("Honors", "President's List"),
-        ("Fellowship", "Break Through Tech AI"),
-        ("Research", "ACM, Online Learning"),
+        ("Education", "UT Arlington, Business Analytics", ""),
+        ("Honors", "President's List", ""),
+        ("Fellowship", "Break Through Tech AI", "https://www.breakthroughtech.org/programs/#ai-program"),
+        ("Research", "ACM, Online Learning", ACM),
     ]),
     ("Highlights", [
-        ("KPMG", "Paid Industry Project"),
-        ("LoanWick", "2nd Place, Goldman Sachs Track"),
-        ("Vision OS", "Winner, Best Use of Notability"),
-        ("Open source", "Prophet and Ax, in review"),
+        ("KPMG", "Paid Industry Project", KPMG),
+        ("LoanWick", "2nd Place, Goldman Sachs Track", LOANWICK),
+        ("Vision OS", "Winner, Best Use of Notability", VISION),
+        ("Meta Prophet", "Open Source Fix, in review", "https://github.com/meta/prophet/pull/2836"),
+        ("Meta Ax", "Open Source Fix, in review", "https://github.com/meta/Ax/pull/5385"),
     ]),
     ("Connect", [
-        ("LinkedIn", "in/khoi-anh-le-nguyen"),
-        ("Location", "Arlington, TX"),
-        ("Status", "Open to data and AI internships"),
+        ("LinkedIn", "in/khoi-anh-le-nguyen", LINKEDIN),
+        ("Devpost", "devpost.com/ngkhoi1110", DEVPOST),
+        ("Location", "Arlington, TX", ""),
+        ("Status", "Open to data and AI internships", ""),
     ]),
 ]
 BOLD = {"Highlights"}                # the groups whose values stand out
-# The work I want people to see first: badge, name, why it matters, two details, and what it does.
+# The work I want people to see first: badge, name, why it matters, two details, what it does, and its page.
 # The first one gets the gold frame. The pictures are drawn in draw_kpmg, draw_loanwick and draw_vision.
 PROUDEST = [
     ("briefcase", "KPMG AI Research Agent", "Paid industry project", "AI Research Intelligence Developer",
-     "Break Through Tech AI Studio, since Aug 2026", ["An AI agent that reads research papers and", "turns them into cited business advice."]),
-    ("medal", "LoanWick", "2nd Place", "Goldman Sachs Track", "HackUTD 2026", ["Catches one machine", "pledged on two loans."]),
-    ("trophy", "Vision OS", "Winner", "Best Use of Notability", "Cal Hacks 13.0", ["Guides a blind user's hand", "to the object they need."]),
+     "Break Through Tech AI Studio, since Aug 2026", ["An AI agent that reads research papers and", "turns them into cited business advice."], KPMG),
+    ("medal", "LoanWick", "2nd Place", "Goldman Sachs Track", "HackUTD 2026", ["Catches one machine", "pledged on two loans."], DEVPOST),
+    ("trophy", "Vision OS", "Winner", "Best Use of Notability", "Cal Hacks 13.0", ["Guides a blind user's hand", "to the object they need."], DEVPOST),
 ]
 # Any name in ICONS below works here.
 TOOLS = ["Python", "SQL", "Power BI", "pandas", "NumPy", "scikit-learn", "matplotlib", "Jupyter",
@@ -106,7 +118,7 @@ PALETTES = {
 def theme(mode):
     """The colors for one mode. For "both", CSS variables that shift between the palettes."""
     if PALETTE != "both":
-        return {**PALETTES[PALETTE][mode], "css": ""}
+        return {**PALETTES[PALETTE][mode], "pairs": []}
     first, second = PALETTES["koi"][mode], PALETTES["cyberpunk"][mode]
     names, pairs = {}, []
     for key in first:
@@ -118,13 +130,18 @@ def theme(mode):
         else:
             names[key] = f"var(--{key})"
             pairs.append((f"--{key}", a, b))
-    koi = "".join(f"{v}:{a};" for v, a, _ in pairs)
-    neon = "".join(f"{v}:{b};" for v, _, b in pairs)
-    names["css"] = (
-        "".join(f"@property {v}{{syntax:'&lt;color&gt;';inherits:true;initial-value:{a}}}" for v, a, _ in pairs)
-        + f"svg{{{koi}animation:palette 32s linear 3s infinite}}"
-        + f"@keyframes palette{{0%,22%,78%,100%{{{koi}}}28%,72%{{{neon}}}}}")
-    return names
+    return {**names, "pairs": pairs}
+
+
+def shifting(t, drawing):
+    """The styles that move a drawing between the palettes. Only the colors it uses, so small pieces stay small."""
+    pairs = [pair for pair in t["pairs"] if f"var({pair[0]})" in drawing]
+    if not pairs:
+        return ""
+    koi, neon = "".join(f"{v}:{a};" for v, a, _ in pairs), "".join(f"{v}:{b};" for v, _, b in pairs)
+    return ("".join(f"@property {v}{{syntax:'&lt;color&gt;';inherits:true;initial-value:{a}}}" for v, a, _ in pairs)
+            + f"svg{{{koi}animation:palette 32s linear 3s infinite}}"
+            + f"@keyframes palette{{0%,22%,78%,100%{{{koi}}}28%,72%{{{neon}}}}}")
 
 
 THEMES = {mode: theme(mode) for mode in ("dark", "light")}
@@ -502,6 +519,7 @@ def text(x, y, words, fill, size=15, extra="", font=SANS):
 
 
 END, MIDDLE, STRONG = ' text-anchor="end"', ' text-anchor="middle"', ' font-weight="600"'
+LINK = ' class="a"'                                      # underlined, because it opens a page
 
 
 # ------------------------------------------------------------ data from GitHub
@@ -595,19 +613,32 @@ def draw_koi(x, y, w):
     return f'<image x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(w)}" href="data:image/gif;base64,{data}"/>'
 
 
-def draw_card(t, x, y, w):
-    """Label, dotted line, value. The words sit on a stroke of the background color, which hides the dots behind them."""
-    line, gap, out = 24, 20, []
+def draw_card(t, x, y, w, line, size):
+    """Label, dotted line, value, cut into one piece for each page the rows open: [name, page, words, top, drawing].
+    The words sit on a stroke of the background color, which hides the dots behind them."""
+    gap, up, cuts = 20, line // 2 + 5, []
     hide = f' style="paint-order:stroke;stroke:{t["sky"]};stroke-width:10px"'
     for title, rows in CARD:
-        out.append(f'<path d="M{n(x)} {n(y-5)}H{n(x+w)}" stroke="{t["rim"]}"/>' + text(x, y, title, t["text"], 14, STRONG + hide, MONO))
-        for label, value in rows:
+        top = y - up
+        if cuts:
+            y += gap
+        drawing = f'<path d="M{n(x)} {n(y-5)}H{n(x+w)}" stroke="{t["rim"]}"/>' + text(x, y, title, t["text"], size, STRONG + hide, MONO)
+        for label, value, page in rows:
             y += line
-            out.append(f'<path d="M{n(x)} {n(y-3)}H{n(x+w)}" stroke="{t["mid"]}" stroke-width="1.4" stroke-dasharray="1.4 6" opacity=".7"/>')
-            out.append(text(x, y, label, t["label"], 14, hide, MONO))
-            out.append(text(x + w, y, value, t["text"], 14, END + (STRONG if title in BOLD else "") + hide, MONO))
-        y += line + gap
-    return "".join(out)
+            weight = END + (STRONG if title in BOLD else "")
+            drawing += (f'<path d="M{n(x)} {n(y-3)}H{n(x+w)}" stroke="{t["mid"]}" stroke-width="1.4" stroke-dasharray="1.4 6" opacity=".7"/>'
+                        + text(x, y, label, t["label"], size, hide, MONO) + text(x + w, y, value, t["text"], size, weight + hide, MONO))
+            if page:                                                # again on top, because the stroke would cover the underline
+                drawing += text(x + w, y, value, t["text"], size, weight + LINK, MONO)
+            words = f"{label}: {value}."
+            if cuts and cuts[-1][1] == (page or LINKEDIN):          # the row above opens the same page, so keep them together
+                cuts[-1][2] += " " + words
+                cuts[-1][4] += drawing
+            else:
+                cuts.append([re.sub(r"\W+", "-", label.lower()), page or LINKEDIN, words, top, drawing])
+            top, drawing = y + line - up, ""
+        y += line
+    return cuts
 
 
 def pixels(t, art, x, y, cell, pale=False):
@@ -670,25 +701,24 @@ def draw_vision(t):
 
 def draw_words(t, x, y, project, big=False):
     """The badge sits beside the name and the reason it matters, so the win reads first. 140 tall."""
-    badge, name, why, role, where, lines = project
-    return (pixels(t, ART[badge], x, y + 4, 3.4) + text(x + 52, y + 17, name, t["text"], 20 if big else 17, STRONG)
+    badge, name, why, role, where, lines, _ = project
+    return (pixels(t, ART[badge], x, y + 4, 3.4) + text(x + 52, y + 17, name, t["text"], 20 if big else 17, STRONG + LINK)
             + text(x + 52, y + 38, why, t["gold"], 17 if big else 16, STRONG) + text(x, y + 68, role, t["text"], 14, STRONG)
             + text(x, y + 88, where, t["soft"], 14) + "".join(text(x, y + 114 + i * 20, line, t["text"], 14) for i, line in enumerate(lines)))
 
 
 def draw_proudest(t, x, y, w, narrow):
-    """KPMG in a gold frame, then the two wins side by side."""
+    """KPMG in a gold frame, then the two wins, which stack on narrow screens. Three drawings."""
     picture = lambda draw, x, y, scale: f'<g transform="translate({n(x)} {n(y)}) scale({scale})">{draw(t)}</g>'
     kpmg, *wins = PROUDEST
-    tall, half = (328, 204) if narrow else (188, 385)
-    out = [f'<rect x="{x}" y="{y}" width="{w}" height="{tall}" rx="10" fill="{t["gold"]}" fill-opacity=".05" stroke="{t["gold"]}" stroke-width="2"/>']
-    out += ([picture(draw_kpmg, x + 17, y + 18, 1.12), draw_words(t, x + 17, y + 170, kpmg, True)] if narrow else
-            [picture(draw_kpmg, x + 24, y + 25, 1.15), draw_words(t, x + 408, y + 24, kpmg, True)])
+    tall = 328 if narrow else 188
+    frame = f'<rect x="{x}" y="{y}" width="{w}" height="{tall}" rx="10" fill="{t["gold"]}" fill-opacity=".05" stroke="{t["gold"]}" stroke-width="2"/>'
+    out = [frame + (picture(draw_kpmg, x + 17, y + 18, 1.12) + draw_words(t, x + 17, y + 170, kpmg, True) if narrow else
+                    picture(draw_kpmg, x + 24, y + 25, 1.15) + draw_words(t, x + 408, y + 24, kpmg, True))]
     for i, (draw, project) in enumerate(zip((draw_loanwick, draw_vision), wins)):
-        left, top = x + i * half, y + tall + 30
-        out += ([picture(draw, left, top, .9), draw_words(t, left, top + 124, project)] if narrow else
-                [picture(draw, left, top + 16, .86), draw_words(t, left + 188, top, project)])
-    return "".join(out)
+        left, top = (x, y + tall + 30 + i * 164) if narrow else (x + i * 385, y + tall + 30)
+        out.append(picture(draw, left, top + 16, .86) + draw_words(t, left + 188, top, project))
+    return out
 
 
 def draw_languages(t, x, y, w, counts):
@@ -849,15 +879,56 @@ def draw_year(t, x, y, w, days, weeks):
     return f'<path d="{"".join(flat)}" fill="{t["empty"]}"/>{"".join(blocks)}{label}{"".join(months)}'
 
 
-# -------------------------------------------------------------------- panel
-def draw_panel(t, narrow, days, work):
+# ------------------------------------------------------------------- pieces
+STYLE = (".a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}"
+         ".p{animation:gather 1.5s cubic-bezier(.16,1,.3,1) both}@keyframes gather{from{transform:translate(var(--x),var(--y));opacity:.3}}"
+         ".flow{animation:flow 1.4s linear infinite}@keyframes flow{to{stroke-dashoffset:-18}}"
+         ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}"
+         ".b{transform-box:fill-box;transform-origin:50% 100%;animation:rise .7s cubic-bezier(.16,1,.3,1) both}@keyframes rise{from{transform:scaleY(0)}}")
+
+
+def tile(t, w, h):
+    return f'<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="11.5" fill="{t["sky"]}" stroke="{t["rim"]}"/>'
+
+
+def draw_pieces(t, narrow, days, work):
+    """Every piece as (name, page, words, picture), in reading order. A piece is a window onto a larger drawing, so edges line up.
+
+    Wide: my name (362) and the card (448) side by side, with the 20 GitHub puts between them, over a panel of the
+    same total width, 830. That fits the column on a GitHub profile once the window is 1280 wide. Narrow: everything stacks.
+    """
+    # Narrow pictures are drawn large and GitHub shrinks them to fit. Rows stay taller than a line of text, or gaps would show.
+    zoom, gap = (1.5, 20) if narrow else (1, 20)
+
+    def cut(name, page, words, drawing, x, top, w, h, extra=""):
+        return name, page, words, (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {top} {w} {h}" width="{n(w*zoom)}" height="{n(h*zoom)}" preserveAspectRatio="none">'
+            f'<style>{shifting(t, drawing)}{STYLE}{extra}@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}</style>{drawing}</svg>')
+
+    # My name, then the card, one piece for each page it opens. Both tiles are as tall as the card's rows need.
+    lines, gaps = sum(1 + len(rows) for _, rows in CARD) - 1, (len(CARD) - 1) * 20
+    if narrow:
+        pieces = [cut("name", LINKEDIN, NAME_WORDS, tile(t, 430, 210) + draw_name(t, 65, 36, 300), 0, 0, 430, 210)]
+        w, h, first = 430, 44 + lines * 34 + gaps + 34, -gap
+        cuts = draw_card(t, 24, 44, w - 48, 34, 15)
+    else:
+        w, h, first = 448, 46 + lines * 24 + gaps + 30, 0
+        name = tile(t, 362, h) + draw_name(t, 36, h // 2 - 65, 290) + draw_koi(26, h // 2 - 155, 310)
+        pieces = [cut("name", LINKEDIN, NAME_WORDS, name, 0, 0, 362, h)]
+        cuts = draw_card(t, 24, 46, w - 48, 24, 14)
+    tops = [first] + [top for *_, top, _ in cuts[1:]] + [h]
+    for (name, page, words, _, drawing), top, bottom in zip(cuts, tops, tops[1:]):
+        pieces.append(cut("card-" + name, page, words, tile(t, w, h) + drawing, 0, top, w, bottom - top))
+
+    # The panel below.
     w, pad = (430, 24) if narrow else (830, 40)
-    inner, y, rules, body = w - pad * 2, 630 if narrow else 450, [], []
+    inner, y, rules, body = w - pad * 2, 0, [], []
 
     def section(height, drawing, title="", note=""):
         """A rule, a heading and a drawing. Moves y down to where the next section starts."""
         nonlocal y
-        rules.append(f"M{pad} {y}H{w-pad}")
+        if y:
+            rules.append(f"M{pad} {y}H{w-pad}")
         body.append((text(pad, y + 48, title, t["text"], 18, STRONG) if title else "")
                     + (text(w - pad, y + 48, note, t["soft"], 14, END) if note else "") + drawing)
         y += height
@@ -865,6 +936,7 @@ def draw_panel(t, narrow, days, work):
     weeks = 26 if narrow else 53
     shown = sorted(days)[-(weeks * 7):]
     total = f"{sum(days[day] for day in shown)} contributions"
+
     def year(title, second):
         """The street ends one pixel past its section, so it hides the rule below it."""
         if YEAR != "blocks":
@@ -872,38 +944,70 @@ def draw_panel(t, narrow, days, work):
         if YEAR != "city":
             section(296, draw_year(t, pad, y + 176, inner, days, weeks), second if YEAR == "both" else title, total)
 
+    solve = "My best Rubik's Cube solve, in seconds"
     if narrow:
-        body += [draw_name(t, pad + 41, 44, 300), draw_card(t, pad, 240, inner)]
-        section(728, draw_proudest(t, pad, y + 72, inner, True), "What I'm proudest of")
+        kpmg, loanwick, vision = draw_proudest(t, pad, 72, inner, True)
+        section(768, kpmg, "What I'm proudest of")
         section(484, draw_tools(t, pad, y + 80, inner, 4), "Tools")
         section(280, draw_languages(t, pad, y + 94, inner, work["languages"]), "Languages in my commits")
         year("My last six months", "Day by day")
-        section(440, cube.draw_cube(90, y + 22, 250) + cube.draw_timer(t, 95, y + 294, 12)
-                + text(w / 2, y + 408, "My best Rubik's Cube solve, in seconds", t["text"], 15, MIDDLE))
+        section(440, cube.draw_cube(90, y + 22, 250) + cube.draw_timer(t, 95, y + 294, 12) + text(w / 2, y + 408, solve, t["text"], 15, MIDDLE))
+        wins = [(0, 416, w, 166), (0, 582, w, 176)]
     else:
-        body += [draw_name(t, pad, 170, 290), draw_koi(pad - 10, 80, 310), draw_card(t, 390, 62, 400)]
-        section(466, draw_proudest(t, pad, y + 74, inner, False), "What I'm proudest of")
+        kpmg, loanwick, vision = draw_proudest(t, pad, 74, inner, False)
+        section(466, kpmg, "What I'm proudest of")
         section(284, draw_tools(t, pad - 14, y + 80, inner + 28, 8), "Tools")
-        section(298, draw_languages(t, pad, y + 94, 330, work["languages"]) + text(460, y + 48, "Activity", t["text"], 18, STRONG)
-                + draw_radar(t, 592, y + 170, 84, work["radar"]), "Languages in my commits", "log scale")
+        section(298, draw_languages(t, pad, y + 94, 330, work["languages"]) + text(pad + 420, y + 48, "Activity", t["text"], 18, STRONG)
+                + draw_radar(t, pad + 552, y + 170, 84, work["radar"]), "Languages in my commits", "log scale")
         year("My year", "Day by day")
-        section(282, cube.draw_cube(82, y + 16, 250) + cube.draw_timer(t, 438, y + 78, 13)
-                + text(438, y + 206, "My best Rubik's Cube solve, in seconds", t["text"], 16))
-    style = (t["css"] + cube.style(12 if narrow else 13)
-             + ".p{animation:gather 1.5s cubic-bezier(.16,1,.3,1) both}@keyframes gather{from{transform:translate(var(--x),var(--y));opacity:.3}}"
-               ".flow{animation:flow 1.4s linear infinite}@keyframes flow{to{stroke-dashoffset:-18}}"
-               ".lit{animation:on .5s steps(3) both}@keyframes on{from{opacity:0}}"
-               ".b{transform-box:fill-box;transform-origin:50% 100%;animation:rise .7s cubic-bezier(.16,1,.3,1) both}@keyframes rise{from{transform:scaleY(0)}}"
-               "@media (prefers-reduced-motion:reduce){*{animation:none!important}}")
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {y}" width="{w}" height="{y}"><style>{style}</style>'
-            f'<rect x=".5" y=".5" width="{w-1}" height="{y-1}" rx="11.5" fill="{t["sky"]}" stroke="{t["rim"]}"/>'
-            f'<path d="{"".join(rules)}" stroke="{t["rim"]}"/>{"".join(body)}</svg>')
+        section(282, cube.draw_cube(pad + 42, y + 16, 250) + cube.draw_timer(t, pad + 398, y + 78, 13) + text(pad + 398, y + 206, solve, t["text"], 16))
+        wins = [(0, 278, w // 2, 178), (w // 2, 278, w // 2, 178)]
+    back = tile(t, w, y) + f'<path d="{"".join(rules)}" stroke="{t["rim"]}"/>'
+    low, rest = wins[0][1], wins[1][1] + wins[1][3]                 # 10 above a rule, so no line is split between two pieces
+    pages = [(re.sub(r"\W+", "-", name.lower()), page, f"{name}. {why}: {role}, {where}. {' '.join(lines)}")
+             for _, name, why, role, where, lines, page in PROUDEST]
+    pieces.append(cut(*pages[0], back + body[0], 0, -gap, w, low + gap))
+    pieces += [cut(*page, back + drawing, *window) for page, drawing, window in zip(pages[1:], (loanwick, vision), wins)]
+    pieces.append(cut("stats", f"https://github.com/{USER}?tab=repositories", STATS_WORDS, back + "".join(body[1:]), 0, rest, w, y - rest,
+                      cube.style(12 if narrow else 13)))
+    return pieces
+
+
+NAME_WORDS = "Khoi Nguyen."
+STATS_WORDS = ("The tools I use, the languages in my commits, my GitHub activity, my year of contributions as a city with a building "
+               "for each week, and a Rubik's Cube solving itself in 7.59 seconds, my personal best.")
+
+
+def write_readme(pieces):
+    """Stack the pieces. A line break after each one keeps the order on any screen."""
+    names, out = [name for name, *_ in pieces], ["<!-- Written by scripts/draw.py. Change the words and links there. -->\n<p>"]
+    last_row = [name for name in names if name.startswith("card-")][-1]
+    for name, page, words, _ in pieces:
+        file = lambda size, mode: f"assets/{name}-{size}-{mode}.svg"
+        place = "left" if name == "name" else "top"
+        # My name floats beside the card, and the two wins share a line, so neither is followed by a break.
+        end = {"name": "", names[-3]: "", names[-1]: "", last_row: '<br clear="all">'}.get(name, "<br>")
+        out.append(f'<a href="{page}"><picture><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="{file("narrow", "dark")}">'
+                   f'<source media="(max-width: 1279px)" srcset="{file("narrow", "light")}"><source media="(prefers-color-scheme: dark)" srcset="{file("wide", "dark")}">'
+                   f'<img align="{place}" src="{file("wide", "light")}" alt="{words}"></picture></a>{end}'
+                   + ("" if name == names[-3] else "\n"))
+    links = [("<b>KPMG AI Research Agent</b>", KPMG), ("LoanWick", LOANWICK), ("Vision&nbsp;OS", VISION), ("ACM&nbsp;Research", ACM), ("LinkedIn", LINKEDIN)]
+    row = " &nbsp;·&nbsp;\n  ".join(f'<a href="{page}">{name}</a>' for name, page in links)
+    (ASSETS.parent / "README.md").write_text(out[0] + "\n" + "".join(out[1:]) + f'</p>\n\n<p align="center">\n  {row}\n</p>\n', encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
     days, work = fetch_days(), fetch_work()
     ASSETS.mkdir(parents=True, exist_ok=True)
+    drawn = set()
     for mode, t in THEMES.items():
         for size in ("wide", "narrow"):
-            (ASSETS / f"{size}-{mode}.svg").write_text(draw_panel(t, size == "narrow", days, work), encoding="utf-8", newline="\n")
-    print(f"Drew {sum(days.values())} contributions.")
+            pieces = draw_pieces(t, size == "narrow", days, work)
+            for name, *_, picture in pieces:
+                file = ASSETS / f"{name}-{size}-{mode}.svg"
+                file.write_text(picture, encoding="utf-8", newline="\n")
+                drawn.add(file)
+    for old in set(ASSETS.glob("*.svg")) - drawn:                   # a piece that was renamed or removed
+        old.unlink()
+    write_readme(pieces)
+    print(f"Drew {sum(days.values())} contributions in {len(pieces)} pieces.")
