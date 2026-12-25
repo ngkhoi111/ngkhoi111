@@ -2,7 +2,7 @@ name: Redraw the profile
 
 on:
   schedule:
-    - cron: "20 0 * * *" # just after midnight UTC
+    - cron: "37 */6 * * *" # every six hours, though GitHub often starts late
   workflow_dispatch:
   push:
     branches: [main]

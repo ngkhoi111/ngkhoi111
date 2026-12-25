@@ -52,8 +52,6 @@ CARD = [
         ("KPMG", "Paid Industry Project", KPMG),
         ("LoanWick", "2nd Place, Goldman Sachs Track", LOANWICK),
         ("Vision OS", "Winner, Best Use of Notability", VISION),
-        ("Meta Prophet", "Open Source Fix, in review", "https://github.com/meta/prophet/pull/2836"),
-        ("Meta Ax", "Open Source Fix, in review", "https://github.com/meta/Ax/pull/5385"),
     ]),
     ("Connect", [
         ("LinkedIn", "in/khoi-anh-le-nguyen", LINKEDIN),
@@ -63,6 +61,11 @@ CARD = [
     ]),
 ]
 BOLD = {"Highlights"}                # the groups whose values stand out
+# My open source work adds itself under Highlights, one row for each project: merged first, then newest.
+STARS = 500                          # only projects at least this popular, so class and team projects stay out
+OPEN_SOURCE = 4                      # the most rows to show
+# Nicer names for the projects. Any other project goes by its own name.
+PROJECTS = {"uber/causalml": "Uber CausalML", "pytorch/rl": "PyTorch RL", "meta/prophet": "Meta Prophet", "meta/Ax": "Meta Ax"}
 # The work I want people to see first: badge, name, why it matters, two details, what it does, and its page.
 # The first one gets the gold frame. The pictures are drawn in draw_kpmg, draw_loanwick and draw_vision.
 PROUDEST = [
@@ -541,15 +544,24 @@ def fetch_days():
     return days
 
 
-def search(kind, query, page=1):
+def ask(path):
     head = {"User-Agent": "profile-city"}
     if os.environ.get("GITHUB_TOKEN"):
         head["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    url = f"https://api.github.com/search/{kind}?q={query}&per_page=100&page={page}"
-    found = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30))
-    if found["incomplete_results"]:
-        raise SystemExit("GitHub search timed out; keeping the old picture.")
-    return found
+    return json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + path, headers=head), timeout=30))
+
+
+def search(kind, query):
+    """Everything a GitHub search finds, up to the 1000 it allows."""
+    items, page = [], 1
+    while True:
+        found = ask(f"search/{kind}?q={query}&per_page=100&page={page}")
+        if found["incomplete_results"]:
+            raise SystemExit("GitHub search timed out; keeping the old picture.")
+        items += found["items"]
+        if len(items) >= min(found["total_count"], 1000) or not found["items"]:
+            return items, found["total_count"]
+        page += 1
 
 
 def files_changed(job):
@@ -570,25 +582,43 @@ def files_changed(job):
 
 def fetch_work():
     """Public activity from GitHub search, and the languages of the files in my own commits."""
-    commits, page = [], 1
-    while True:
-        found = search("commits", f"author:{USER}", page)
-        commits += found["items"]
-        if len(commits) >= min(found["total_count"], 1000) or not found["items"]:       # search stops at 1000
-            break
-        page += 1
+    commits, total = search("commits", f"author:{USER}")
     repos = collections.defaultdict(list)
     for commit in commits:
         repos[commit["repository"]["full_name"]].append(commit["sha"])
     with ThreadPoolExecutor(5) as pool:
         names = [name for listed in pool.map(files_changed, repos.items()) for name in listed]
-    count = lambda query: search("issues", query)["total_count"]
+    count = lambda query: search("issues", query)[1]
     return {
-        "radar": [("Commits", found["total_count"]), ("Pull requests", count(f"author:{USER}+type:pr")),
+        "radar": [("Commits", total), ("Pull requests", count(f"author:{USER}+type:pr")),
                   ("Reviews", count(f"reviewed-by:{USER}+-author:{USER}+type:pr")),
                   ("Issues", count(f"author:{USER}+type:issue")), ("Repos", len(repos))],
         "languages": collections.Counter(LANGUAGES[end] for name in names if (end := Path(name).suffix.lower()) in LANGUAGES),
     }
+
+
+def fetch_open_source():
+    """The Highlights rows for my work on well-known projects. Work that was turned down drops out."""
+    projects = collections.defaultdict(lambda: ([], []))            # merged, in review
+    for pull in search("issues", f"author:{USER}+type:pr+-user:{USER}")[0]:
+        # Meta and PyTorch merge through their own tools, which close the request and label it instead.
+        labeled = pull["state"] == "closed" and "merged" in [label["name"].lower() for label in pull["labels"]]
+        if pull["pull_request"].get("merged_at") or labeled:
+            projects[pull["repository_url"].split("/repos/")[1]][0].append(pull)
+        elif pull["state"] == "open" and not pull.get("draft"):
+            projects[pull["repository_url"].split("/repos/")[1]][1].append(pull)
+    rows = []
+    for name, (merged, waiting) in projects.items():
+        if ask(f"repos/{name}")["stargazers_count"] < STARS:
+            continue
+        newest = max(merged or waiting, key=lambda pull: pull["closed_at"] or pull["created_at"])
+        kind = "Code" if re.match(r"\W*(feat|add|new|support|implement|introduce|docs?)\b", newest["title"], re.I) else "Fix"
+        value, page = f"Merged Open Source {kind}" if merged else f"Open Source {kind}, in review", newest["html_url"]
+        if len(merged) > 1:
+            value, page = f"{len(merged)} Merged Open Source PRs", f"https://github.com/{name}/pulls?q=author%3A{USER}"
+        label = PROJECTS.get(name, name.split("/")[1])
+        rows.append((bool(merged), newest["closed_at"] or newest["created_at"], label if len(label) < 15 else label[:13] + "…", value, page))
+    return [row[2:] for row in sorted(rows, reverse=True)[:OPEN_SOURCE]]
 
 
 # ------------------------------------------------- blocks: each draws at x, y, w
@@ -637,7 +667,10 @@ def draw_card(t, x, y, w, line, size):
                 cuts[-1][2] += " " + words
                 cuts[-1][4] += drawing
             else:
-                cuts.append([re.sub(r"\W+", "-", label.lower()), page or LINKEDIN, words, top, drawing])
+                name = re.sub(r"\W+", "-", label.lower()).strip("-")
+                while name in [cut[0] for cut in cuts]:             # two projects can share a name, but not a file
+                    name += "-2"
+                cuts.append([name, page or LINKEDIN, words, top, drawing])
             top, drawing = y + line - up, ""
         y += line
     return cuts
@@ -1000,6 +1033,7 @@ def write_readme(pieces):
 
 if __name__ == "__main__":
     days, work = fetch_days(), fetch_work()
+    dict(CARD)["Highlights"].extend(fetch_open_source())
     ASSETS.mkdir(parents=True, exist_ok=True)
     drawn = set()
     for mode, t in THEMES.items():
