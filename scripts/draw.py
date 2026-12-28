@@ -614,8 +614,10 @@ def fetch_open_source():
         newest = max(merged or waiting, key=lambda pull: pull["closed_at"] or pull["created_at"])
         kind = "Code" if re.match(r"\W*(feat|add|new|support|implement|introduce|docs?)\b", newest["title"], re.I) else "Fix"
         value, page = f"Merged Open Source {kind}" if merged else f"Open Source {kind}, in review", newest["html_url"]
-        if len(merged) > 1:
+        if merged and len(merged + waiting) > 1:                    # one row covers several, so it opens the list of them
             value, page = f"{len(merged)} Merged Open Source PRs", f"https://github.com/{name}/pulls?q=author%3A{USER}"
+            if waiting:
+                value = f"{len(merged)} Merged PR{'s' * (len(merged) > 1)}, {len(waiting)} in review"
         label = PROJECTS.get(name, name.split("/")[1])
         rows.append((bool(merged), newest["closed_at"] or newest["created_at"], label if len(label) < 15 else label[:13] + "…", value, page))
     return [row[2:] for row in sorted(rows, reverse=True)[:OPEN_SOURCE]]
