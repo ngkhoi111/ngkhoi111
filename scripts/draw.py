@@ -8,6 +8,7 @@ Needs only Python and git. Run it with:  python scripts/draw.py
 import base64
 import collections
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -25,6 +26,7 @@ import cube
 USER = "ngkhoi111"
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS, KOI = ROOT / "assets", ROOT / "koi" / "koi.gif"
+SEEN = ASSETS / "seen.txt"           # a fingerprint of what the pictures show, so nothing is redrawn without news
 
 # ================================================================ edit these
 # "both" shifts between the two while someone watches; "koi" or "cyberpunk" keeps one.
@@ -528,11 +530,20 @@ LINK = ' class="a"'                                      # underlined, because i
 
 
 # ------------------------------------------------------------ data from GitHub
+def fetch(url, **head):
+    """The text of a page. Tries three times, because GitHub drops a request now and then."""
+    for wait in (5, 20, None):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "profile-city", **head}), timeout=30).read().decode("utf-8")
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
 def fetch_days():
     """Return {date: contributions} for the last year, from the public page."""
-    req = urllib.request.Request(f"https://github.com/users/{USER}/contributions",
-                                 headers={"User-Agent": "profile-city"})
-    page = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+    page = fetch(f"https://github.com/users/{USER}/contributions")
     cells = re.findall(r'data-date="([\d-]+)" id="([^"]+)"', page)
     tips = dict(re.findall(r'<tool-tip[^>]*for="([^"]+)"[^>]*>([^<]*)<', page))
     if len(cells) < 300 or len(tips) < 300:
@@ -545,10 +556,8 @@ def fetch_days():
 
 
 def ask(path):
-    head = {"User-Agent": "profile-city"}
-    if os.environ.get("GITHUB_TOKEN"):
-        head["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    return json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + path, headers=head), timeout=30))
+    token = os.environ.get("GITHUB_TOKEN")
+    return json.loads(fetch("https://api.github.com/" + path, **({"Authorization": "Bearer " + token} if token else {})))
 
 
 def search(kind, query):
@@ -580,21 +589,24 @@ def files_changed(job):
     return listed.stdout.splitlines()
 
 
-def fetch_work():
-    """Public activity from GitHub search, and the languages of the files in my own commits."""
+def fetch_activity():
+    """Public activity from GitHub search, and my own commits in each repo."""
     commits, total = search("commits", f"author:{USER}")
     repos = collections.defaultdict(list)
     for commit in commits:
         repos[commit["repository"]["full_name"]].append(commit["sha"])
-    with ThreadPoolExecutor(5) as pool:
-        names = [name for listed in pool.map(files_changed, repos.items()) for name in listed]
     count = lambda query: search("issues", query)[1]
-    return {
-        "radar": [("Commits", total), ("Pull requests", count(f"author:{USER}+type:pr")),
-                  ("Reviews", count(f"reviewed-by:{USER}+-author:{USER}+type:pr")),
-                  ("Issues", count(f"author:{USER}+type:issue")), ("Repos", len(repos))],
-        "languages": collections.Counter(LANGUAGES[end] for name in names if (end := Path(name).suffix.lower()) in LANGUAGES),
-    }
+    radar = [("Commits", total), ("Pull requests", count(f"author:{USER}+type:pr")),
+             ("Reviews", count(f"reviewed-by:{USER}+-author:{USER}+type:pr")),
+             ("Issues", count(f"author:{USER}+type:issue")), ("Repos", len(repos))]
+    return radar, sorted((repo, sorted(shas)) for repo, shas in repos.items())
+
+
+def fetch_languages(repos):
+    """The languages of the files in my own commits."""
+    with ThreadPoolExecutor(5) as pool:
+        names = [name for listed in pool.map(files_changed, repos) for name in listed]
+    return collections.Counter(LANGUAGES[end] for name in names if (end := Path(name).suffix.lower()) in LANGUAGES)
 
 
 def fetch_open_source():
@@ -614,9 +626,11 @@ def fetch_open_source():
         newest = max(merged or waiting, key=lambda pull: pull["closed_at"] or pull["created_at"])
         kind = "Code" if re.match(r"\W*(feat|add|new|support|implement|introduce|docs?)\b", newest["title"], re.I) else "Fix"
         value, page = f"Merged Open Source {kind}" if merged else f"Open Source {kind}, in review", newest["html_url"]
-        if merged and len(merged + waiting) > 1:                    # one row covers several, so it opens the list of them
+        if len(merged + waiting) > 1:                               # one row covers several, so it opens the list of them
             value, page = f"{len(merged)} Merged Open Source PRs", f"https://github.com/{name}/pulls?q=author%3A{USER}"
-            if waiting:
+            if not merged:
+                value = f"{len(waiting)} Open Source PRs, in review"
+            elif waiting:
                 value = f"{len(merged)} Merged PR{'s' * (len(merged) > 1)}, {len(waiting)} in review"
         label = PROJECTS.get(name, name.split("/")[1])
         rows.append((bool(merged), newest["closed_at"] or newest["created_at"], label if len(label) < 15 else label[:13] + "…", value, page))
@@ -1034,8 +1048,14 @@ def write_readme(pieces):
 
 
 if __name__ == "__main__":
-    days, work = fetch_days(), fetch_work()
-    dict(CARD)["Highlights"].extend(fetch_open_source())
+    days, (radar, repos), rows = fetch_days(), fetch_activity(), fetch_open_source()
+    sources = [file.read_bytes() for file in (*sorted(Path(__file__).parent.glob("*.py")), KOI) if file.exists()]
+    seen = hashlib.sha256(repr((sorted(days.items()), radar, repos, rows, sources)).encode()).hexdigest()
+    if SEEN.exists() and SEEN.read_text() == seen:
+        print("Nothing new since the last drawing.")
+        raise SystemExit
+    work = {"radar": radar, "languages": fetch_languages(repos)}
+    dict(CARD)["Highlights"].extend(rows)
     ASSETS.mkdir(parents=True, exist_ok=True)
     drawn = set()
     for mode, t in THEMES.items():
@@ -1048,4 +1068,5 @@ if __name__ == "__main__":
     for old in set(ASSETS.glob("*.svg")) - drawn:                   # a piece that was renamed or removed
         old.unlink()
     write_readme(pieces)
+    SEEN.write_text(seen)
     print(f"Drew {sum(days.values())} contributions in {len(pieces)} pieces.")

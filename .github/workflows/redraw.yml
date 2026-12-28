@@ -1,23 +1,29 @@
 name: Redraw the profile
 
+# Each run starts the next one 10 minutes after it finishes, because GitHub's own schedule runs hours late.
+# The schedule only restarts that chain if it ever breaks. To stop it all, disable this workflow on the Actions page.
 on:
   schedule:
-    - cron: "37 */6 * * *" # every six hours, though GitHub often starts late
+    - cron: "23 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths: ["scripts/**", .github/workflows/redraw.yml]
 
-permissions:
-  contents: write
-
-concurrency: redraw
-
 jobs:
   redraw:
     runs-on: ubuntu-latest
+    concurrency: redraw
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      waiting: ${{ steps.timer.outputs.waiting }}
     steps:
+      # The newest main, because this run may have waited for another one that pushed.
       - uses: actions/checkout@v7
+        with:
+          ref: main
 
       # Pinned to the exact commit of v1.0.2, so the code that runs cannot change.
       # body: white, black, asagi, tea, gold or platinum
@@ -48,3 +54,26 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet --message "Redraw the profile"
           git push --quiet
+
+      - name: Check whether the next run is already on its timer
+        id: timer
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/redraw.yml/runs?status=waiting" --jq .total_count)" >> "$GITHUB_OUTPUT"
+
+  # The "timer" environment in this repo's settings holds this job for 10 minutes, without keeping a machine busy.
+  again:
+    needs: redraw
+    if: ${{ !cancelled() && !(needs.redraw.outputs.waiting > 0) }}
+    runs-on: ubuntu-latest
+    environment:
+      name: timer
+      deployment: false
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run redraw.yml --repo "$GITHUB_REPOSITORY" --ref main
