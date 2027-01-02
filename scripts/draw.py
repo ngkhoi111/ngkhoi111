@@ -66,8 +66,11 @@ BOLD = {"Highlights"}                # the groups whose values stand out
 # My open source work adds itself under Highlights, one row for each project: merged first, then newest.
 STARS = 500                          # only projects at least this popular, so class and team projects stay out
 OPEN_SOURCE = 4                      # the most rows to show
-# Nicer names for the projects. Any other project goes by its own name.
-PROJECTS = {"uber/causalml": "Uber CausalML", "pytorch/rl": "PyTorch RL", "meta/prophet": "Meta Prophet", "meta/Ax": "Meta Ax"}
+# Nicer names, with the company behind each. Any other project gets its owner's name in front.
+PROJECTS = {"uber/causalml": "Uber CausalML", "pytorch/rl": "Meta PyTorch RL", "meta/prophet": "Meta Prophet", "meta/Ax": "Meta Ax",
+            "microsoft/playwright": "Microsoft Playwright", "microsoft/FLAML": "Microsoft FLAML",
+            "bytedance/deer-flow": "ByteDance DeerFlow", "bytedance/xgplayer": "ByteDance xgplayer",
+            "GoogleCloudPlatform/gce-rescue": "Google GCE Rescue"}
 # The work I want people to see first: badge, name, why it matters, two details, what it does, and its page.
 # The first one gets the gold frame. The pictures are drawn in draw_kpmg, draw_loanwick and draw_vision.
 PROUDEST = [
@@ -625,15 +628,16 @@ def fetch_open_source():
             continue
         newest = max(merged or waiting, key=lambda pull: pull["closed_at"] or pull["created_at"])
         kind = "Code" if re.match(r"\W*(feat|add|new|support|implement|introduce|docs?)\b", newest["title"], re.I) else "Fix"
-        value, page = f"Merged Open Source {kind}" if merged else f"Open Source {kind}, in review", newest["html_url"]
+        value, page = f"Merged Open Source {kind}" if merged else f"{kind} in review", newest["html_url"]
         if len(merged + waiting) > 1:                               # one row covers several, so it opens the list of them
-            value, page = f"{len(merged)} Merged Open Source PRs", f"https://github.com/{name}/pulls?q=author%3A{USER}"
+            value, page = f"{len(merged)} Merged PRs", f"https://github.com/{name}/pulls?q=author%3A{USER}"
             if not merged:
-                value = f"{len(waiting)} Open Source PRs, in review"
+                value = f"{len(waiting)} PRs in review"
             elif waiting:
                 value = f"{len(merged)} Merged PR{'s' * (len(merged) > 1)}, {len(waiting)} in review"
-        label = PROJECTS.get(name, name.split("/")[1])
-        rows.append((bool(merged), newest["closed_at"] or newest["created_at"], label if len(label) < 15 else label[:13] + "…", value, page))
+        owner, repo = name.split("/")
+        label = PROJECTS.get(name) or f"{owner.title() if owner.islower() else owner} {repo}"
+        rows.append((bool(merged), newest["closed_at"] or newest["created_at"], label if len(label) <= 20 else label[:19] + "…", value, page))
     return [row[2:] for row in sorted(rows, reverse=True)[:OPEN_SOURCE]]
 
 
